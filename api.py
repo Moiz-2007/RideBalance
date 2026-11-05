@@ -315,7 +315,7 @@ async def health():
 
 @app.get("/api/config/defaults")
 async def config_defaults():
-    cfg = SimConfig()
+    cfg = SimConfig(n_zones=16)
     d = cfg.to_dict()
     return {
         "defaults": d,

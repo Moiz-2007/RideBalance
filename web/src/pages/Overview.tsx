@@ -49,7 +49,7 @@ export default function Overview({ result, loading, onNavigate }: OverviewProps)
             <span className="text-slate-400 font-medium">B0 Stay Put</span>,{' '}
             <span className="text-amber-400 font-medium">B1 Demand-Only Heatmap</span>,{' '}
             <span className="text-blue-400 font-medium">B2 Cost-Aware Heatmap</span>, and{' '}
-            <span className="text-accent font-medium">P RideBalance</span> — on a synthetic 16-zone city.
+            <span className="text-accent font-medium">P RideBalance</span> — on a synthetic city grid.
           </p>
           <Note>
             This uses entirely <strong>synthetic data</strong>. No real Ola/Uber fleet data is connected.
@@ -98,7 +98,7 @@ export default function Overview({ result, loading, onNavigate }: OverviewProps)
     <div className="flex flex-col gap-6">
       {/* KPI cards */}
       <div>
-        <SectionHeading sub={`RideBalance (P) strategy results · Seed ${result.seed} · ${result.city.n_zones} zones · ${result.strategies[primaryKey].metrics.requests_generated} total requests`}>
+        <SectionHeading sub={`RideBalance (P) strategy results · Seed ${result.seed} · ${result.city.n_zones} zones (${result.city.rows}×${result.city.cols} grid) · ${result.strategies[primaryKey].metrics.requests_generated} total requests`}>
           Simulation Summary
         </SectionHeading>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -163,7 +163,7 @@ export default function Overview({ result, loading, onNavigate }: OverviewProps)
         </ResponsiveContainer>
         <button
           onClick={() => onNavigate('strategy')}
-          className="btn-ghost mt-2 text-accent"
+          className="btn-ghost mt-2 text-accent cursor-pointer"
         >
           View full strategy comparison <ChevronRight size={14} />
         </button>
@@ -191,8 +191,10 @@ export default function Overview({ result, loading, onNavigate }: OverviewProps)
               <span className="font-mono text-red-400">{fmt(m.unserved_waiting_at_end)}</span>
             </div>
             <div className="flex justify-between mt-2 pt-2 border-t border-border">
-              <span className="text-text-secondary">Fleet size</span>
-              <span className="font-mono text-text-primary">{result.city.n_zones && result.strategies[primaryKey] ? `${m.requests_generated > 0 ? result.city.n_zones : '—'} zones` : '—'}</span>
+              <span className="text-text-secondary">City Zones</span>
+              <span className="font-mono text-text-primary">
+                {result.city.n_zones} zones ({result.city.rows}×{result.city.cols} grid)
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-text-secondary">Repositioning moves</span>
@@ -220,10 +222,10 @@ export default function Overview({ result, loading, onNavigate }: OverviewProps)
             ))}
           </div>
           <div className="mt-3 flex gap-2 flex-wrap">
-            <button onClick={() => onNavigate('city')} className="btn-ghost text-xs text-accent">
+            <button onClick={() => onNavigate('city')} className="btn-ghost text-xs text-accent cursor-pointer">
               Zone map <ChevronRight size={12} />
             </button>
-            <button onClick={() => onNavigate('results')} className="btn-ghost text-xs text-accent">
+            <button onClick={() => onNavigate('results')} className="btn-ghost text-xs text-accent cursor-pointer">
               Full analysis <ChevronRight size={12} />
             </button>
           </div>

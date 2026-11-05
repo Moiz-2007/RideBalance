@@ -4,7 +4,6 @@ import {
   Rectangle,
   Polyline,
   Tooltip,
-  Popup,
   useMap,
 } from 'react-leaflet';
 import L from 'leaflet';
@@ -31,6 +30,9 @@ const COLOR_MODES: { id: ColorMode; label: string }[] = [
   { id: 'eff_supply', label: 'Effective Supply' },
   { id: 'role', label: 'Zone Roles' },
 ];
+
+// Each zone cell is 100 coordinate units in CRS.Simple
+const CELL_SIZE = 100;
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -80,27 +82,45 @@ function getZoneColor(
 function metricValue(idx: number, mode: ColorMode, d: DecisionWindow): string {
   switch (mode) {
     case 'demand':
-      return (d.forecast[idx] ?? 0).toFixed(1);
+      return `${(d.forecast[idx] ?? 0).toFixed(1)} req`;
     case 'risk':
-      return ((d.risk[idx] ?? 0) * 100).toFixed(0) + '%';
+      return `${((d.risk[idx] ?? 0) * 100).toFixed(0)}%`;
     case 'idle':
-      return String(d.idle[idx]);
+      return `${d.idle[idx]} idle`;
     case 'incoming':
-      return String(d.incoming[idx]);
+      return `${d.incoming[idx]} inc`;
     case 'eff_supply':
-      return (d.eff_supply[idx] ?? 0).toFixed(1);
+      return `${(d.eff_supply[idx] ?? 0).toFixed(1)} sup`;
     default:
       return '';
   }
 }
 
-// ── Map controller for bounds & view synchronization ───────────────────────
+// ── Map controller for bounds, sizing & view synchronization ───────────────
 
 function MapController({ bounds }: { bounds: L.LatLngBounds }) {
   const map = useMap();
+
   useEffect(() => {
-    map.fitBounds(bounds, { padding: [16, 16], animate: false });
+    const fit = () => {
+      map.invalidateSize();
+      map.fitBounds(bounds, { padding: [24, 24], maxZoom: 2.5 });
+    };
+
+    fit();
+    const timer = setTimeout(fit, 80);
+
+    const handleResize = () => {
+      fit();
+    };
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', handleResize);
+    };
   }, [map, bounds]);
+
   return null;
 }
 
@@ -119,24 +139,24 @@ function ArrowHead({
   const arrowRef = useRef<L.Marker | null>(null);
 
   useEffect(() => {
-    const dx = to[1] - from[1];
     const dy = to[0] - from[0];
+    const dx = to[1] - from[1];
     const angle = (Math.atan2(dx, dy) * 180) / Math.PI;
 
     // Place arrow head at 70% along the path towards destination
-    const midLat = from[0] + (to[0] - from[0]) * 0.7;
-    const midLng = from[1] + (to[1] - from[1]) * 0.7;
+    const headLat = from[0] + (to[0] - from[0]) * 0.70;
+    const headLng = from[1] + (to[1] - from[1]) * 0.70;
 
     const icon = L.divIcon({
-      html: `<svg width="16" height="16" viewBox="0 0 16 16" style="transform: rotate(${angle}deg); filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6));">
-        <path d="M8,1 L15,15 L8,11 L1,15 Z" fill="${color}" opacity="0.95"/>
+      html: `<svg width="20" height="20" viewBox="0 0 20 20" style="transform: rotate(${angle}deg); filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)); pointer-events: none;">
+        <path d="M10,2 L18,18 L10,13 L2,18 Z" fill="${color}" stroke="#ffffff" stroke-width="1" opacity="0.95"/>
       </svg>`,
       className: '',
-      iconSize: [16, 16],
-      iconAnchor: [8, 8],
+      iconSize: [20, 20],
+      iconAnchor: [10, 10],
     });
 
-    const marker = L.marker([midLat, midLng], { icon, interactive: false, zIndexOffset: 800 });
+    const marker = L.marker([headLat, headLng], { icon, interactive: false, zIndexOffset: 850 });
     marker.addTo(map);
     arrowRef.current = marker;
 
@@ -165,20 +185,35 @@ export default function LeafletCityMap({
   const decision = decisions[windowIndex] ?? null;
 
   // CRS.Simple coordinate space:
-  // Each zone is 1 unit wide and high.
+  // Each zone is CELL_SIZE units wide and high.
   // Row 0 is at top (high Lat), Row (rows-1) is at bottom (low Lat).
   const rows = city.rows;
   const cols = city.cols;
-  const bounds = useMemo(() => L.latLngBounds([0, 0], [rows, cols]), [rows, cols]);
+  const totalHeight = rows * CELL_SIZE;
+  const totalWidth = cols * CELL_SIZE;
+
+  const bounds = useMemo(
+    () => L.latLngBounds([0, 0], [totalHeight, totalWidth]),
+    [totalHeight, totalWidth],
+  );
+
+  const maxBounds = useMemo(
+    () =>
+      L.latLngBounds(
+        [-CELL_SIZE * 0.3, -CELL_SIZE * 0.3],
+        [totalHeight + CELL_SIZE * 0.3, totalWidth + CELL_SIZE * 0.3],
+      ),
+    [totalHeight, totalWidth],
+  );
 
   const zoneCenter = (row: number, col: number): [number, number] => [
-    rows - row - 0.5,
-    col + 0.5,
+    (rows - row - 0.5) * CELL_SIZE,
+    (col + 0.5) * CELL_SIZE,
   ];
 
   const zoneBounds = (row: number, col: number): L.LatLngBoundsExpression => [
-    [rows - row - 1, col],
-    [rows - row, col + 1],
+    [(rows - row - 1) * CELL_SIZE, col * CELL_SIZE],
+    [(rows - row) * CELL_SIZE, (col + 1) * CELL_SIZE],
   ];
 
   // Detect high demand or high shortage risk
@@ -205,14 +240,14 @@ export default function LeafletCityMap({
         const to = zoneCenter(dr, dc);
         return { from, to, mv };
       });
-  }, [decision, showMoves, city.rc]);
+  }, [decision, showMoves, city.rc, rows]);
 
   const arrowColor = STRATEGY_COLORS[strategy] ?? '#10b981';
 
   return (
     <div className="flex gap-6 flex-wrap lg:flex-nowrap">
       {/* Controls & Layer Selector */}
-      <div className="flex flex-col gap-4 min-w-[210px]">
+      <div className="flex flex-col gap-4 min-w-[210px] shrink-0">
         <div>
           <span className="label block mb-2">Map Layer / Metric</span>
           <div className="flex flex-col gap-1">
@@ -220,7 +255,7 @@ export default function LeafletCityMap({
               <button
                 key={m.id}
                 onClick={() => setColorMode(m.id)}
-                className={`text-left px-3 py-1.5 rounded text-xs transition-colors flex items-center justify-between ${
+                className={`text-left px-3 py-1.5 rounded text-xs transition-colors flex items-center justify-between cursor-pointer ${
                   colorMode === m.id
                     ? 'bg-accent/20 text-accent border border-accent/40 font-medium'
                     : 'text-text-secondary hover:text-text-primary hover:bg-surface-200'
@@ -240,7 +275,7 @@ export default function LeafletCityMap({
             onChange={(e) => setShowMoves(e.target.checked)}
             className="accent-accent cursor-pointer"
           />
-          <span>Show repositioning flows ({decision?.moves.filter(m => m.accepted).length ?? 0})</span>
+          <span>Show repositioning flows ({decision?.moves.filter((m) => m.accepted).length ?? 0})</span>
         </label>
 
         {/* Legend */}
@@ -281,7 +316,9 @@ export default function LeafletCityMap({
 
           {/* Driver count marker key */}
           <div className="mt-3 pt-2 border-t border-border/60 text-[11px] text-text-muted space-y-1">
-            <div className="text-[10px] uppercase tracking-wider font-semibold text-text-secondary">Driver Supply Counts:</div>
+            <div className="text-[10px] uppercase tracking-wider font-semibold text-text-secondary">
+              Driver Supply Counts:
+            </div>
             <div className="flex items-center gap-2">
               <span className="text-emerald-400 font-bold">● N</span>
               <span>Idle in zone</span>
@@ -295,7 +332,8 @@ export default function LeafletCityMap({
 
         {/* Geofence notice */}
         <div className="text-[11px] text-text-muted leading-tight border-l-2 border-border pl-2.5">
-          <strong className="text-text-secondary">Simulated Geofences:</strong> Cell boundaries represent simulated zones in a synthetic local coordinate system.
+          <strong className="text-text-secondary">Simulated Geofences:</strong> Cell boundaries represent
+          simulated zones in a synthetic local coordinate system. High-demand/shortage zones feature highlighted borders.
         </div>
       </div>
 
@@ -313,19 +351,19 @@ export default function LeafletCityMap({
         </div>
 
         <div
-          className="border border-border rounded overflow-hidden shadow-inner bg-surface"
-          style={{ height: 500 }}
+          className="border border-border rounded overflow-hidden shadow-inner bg-surface w-full"
+          style={{ height: 520 }}
         >
           <MapContainer
-            key={`map-${city.n_zones}`}
+            key={`map-${city.n_zones}-${rows}-${cols}`}
             crs={L.CRS.Simple}
             bounds={bounds}
-            maxBounds={L.latLngBounds([-0.5, -0.5], [rows + 0.5, cols + 0.5])}
-            maxBoundsViscosity={1.0}
-            minZoom={-0.5}
-            maxZoom={3.5}
-            zoomSnap={0.25}
-            zoomDelta={0.5}
+            maxBounds={maxBounds}
+            maxBoundsViscosity={0.8}
+            minZoom={-1.5}
+            maxZoom={4}
+            zoomSnap={0.05}
+            zoomDelta={0.25}
             style={{ height: '100%', width: '100%', background: '#0f1117' }}
             attributionControl={false}
           >
@@ -347,9 +385,9 @@ export default function LeafletCityMap({
                       : highlight
                         ? '#fbbf24'
                         : '#2a3347',
-                    weight: isSelected ? 3 : highlight ? 2.5 : 1,
+                    weight: isSelected ? 3.5 : highlight ? 2.5 : 1,
                     fillColor: color,
-                    fillOpacity: 0.85,
+                    fillOpacity: isSelected ? 0.95 : 0.82,
                     dashArray: highlight && !isSelected ? '6,3' : undefined,
                   }}
                   eventHandlers={{
@@ -361,100 +399,116 @@ export default function LeafletCityMap({
                     permanent
                     className="zone-tooltip-transparent"
                   >
-                    <div style={{ textAlign: 'center', lineHeight: 1.25, pointerEvents: 'none' }}>
+                    <div
+                      style={{
+                        textAlign: 'center',
+                        lineHeight: 1.25,
+                        pointerEvents: 'none',
+                        width: 86,
+                      }}
+                    >
+                      {/* Zone ID */}
                       <div
                         style={{
                           fontFamily: "'JetBrains Mono', monospace",
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: 'rgba(255,255,255,0.95)',
+                          fontSize: 13,
+                          fontWeight: 800,
+                          color: '#ffffff',
                           letterSpacing: '0.04em',
+                          textShadow: '0 1px 3px rgba(0,0,0,0.9)',
                         }}
                       >
                         {city.ids[idx]}
                       </div>
-                      <div style={{ fontSize: 8, color: 'rgba(255,255,255,0.6)', textTransform: 'capitalize' }}>
+
+                      {/* Zone Role */}
+                      <div
+                        style={{
+                          fontSize: 9,
+                          fontWeight: 600,
+                          color: 'rgba(255,255,255,0.75)',
+                          textTransform: 'capitalize',
+                          letterSpacing: '0.02em',
+                          textShadow: '0 1px 2px rgba(0,0,0,0.9)',
+                        }}
+                      >
                         {city.role_of[idx]}
                       </div>
+
+                      {/* Metric value in current color mode */}
                       {decision && colorMode !== 'role' && (
                         <div
                           style={{
-                            fontSize: 12,
-                            fontWeight: 700,
+                            fontSize: 13,
+                            fontWeight: 800,
                             fontFamily: "'JetBrains Mono', monospace",
-                            color: 'rgba(255,255,255,0.98)',
+                            color: '#ffffff',
                             marginTop: 2,
-                            textShadow: '0 1px 3px rgba(0,0,0,0.8)',
+                            textShadow: '0 1px 3px rgba(0,0,0,0.95)',
                           }}
                         >
                           {metricValue(idx, colorMode, decision)}
                         </div>
                       )}
+
+                      {/* Driver Supply Counts */}
                       {decision && (decision.idle[idx] > 0 || decision.incoming[idx] > 0) && (
-                        <div style={{ display: 'flex', gap: 6, justifyContent: 'center', fontSize: 9, marginTop: 2 }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            gap: 6,
+                            justifyContent: 'center',
+                            fontSize: 10,
+                            marginTop: 3,
+                            fontWeight: 700,
+                          }}
+                        >
                           {decision.idle[idx] > 0 && (
-                            <span style={{ color: '#10b981', fontWeight: 600 }}>●{decision.idle[idx]}</span>
+                            <span
+                              style={{
+                                color: '#34d399',
+                                backgroundColor: 'rgba(0,0,0,0.55)',
+                                padding: '1px 5px',
+                                borderRadius: 3,
+                                border: '1px solid rgba(52,211,153,0.3)',
+                              }}
+                            >
+                              ● {decision.idle[idx]}
+                            </span>
                           )}
                           {decision.incoming[idx] > 0 && (
-                            <span style={{ color: '#f59e0b', fontWeight: 600 }}>→{decision.incoming[idx]}</span>
+                            <span
+                              style={{
+                                color: '#fbbf24',
+                                backgroundColor: 'rgba(0,0,0,0.55)',
+                                padding: '1px 5px',
+                                borderRadius: 3,
+                                border: '1px solid rgba(251,191,36,0.3)',
+                              }}
+                            >
+                              → {decision.incoming[idx]}
+                            </span>
                           )}
                         </div>
                       )}
                     </div>
                   </Tooltip>
-                  <Popup>
-                    <div style={{ minWidth: 200, color: '#e8ecf4', fontSize: 12, lineHeight: 1.6 }}>
-                      <div style={{ fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", marginBottom: 2 }}>
-                        {city.ids[idx]}{' '}
-                        <span style={{ fontWeight: 400, fontSize: 10, textTransform: 'capitalize', color: ROLE_COLORS[city.role_of[idx]] }}>
-                          ({city.role_of[idx]})
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 10, color: '#8892a4', marginBottom: 8, borderBottom: '1px solid #2a3347', paddingBottom: 4 }}>
-                        Simulated Geofence · Row {row}, Col {col}
-                      </div>
-                      {decision ? (
-                        <table style={{ width: '100%', fontSize: 11 }}>
-                          <tbody>
-                            {([
-                              ['Predicted demand', (decision.forecast[idx] ?? 0).toFixed(2)],
-                              ['Actual demand', String(decision.actual[idx] ?? 0)],
-                              ['Idle drivers', String(decision.idle[idx])],
-                              ['Incoming (en-route)', String(decision.incoming[idx])],
-                              ['Effective supply', (decision.eff_supply[idx] ?? 0).toFixed(2)],
-                              ['Shortage risk', ((decision.risk[idx] ?? 0) * 100).toFixed(1) + '%'],
-                              ['Moves out', String(decision.moves_out[idx])],
-                              ['Moves in', String(decision.moves_in[idx])],
-                            ] as [string, string][]).map(([label, value]) => (
-                              <tr key={label}>
-                                <td style={{ color: '#8892a4', paddingRight: 8, paddingBottom: 2 }}>{label}</td>
-                                <td style={{ fontFamily: "'JetBrains Mono', monospace", textAlign: 'right', fontWeight: 500 }}>
-                                  {value}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      ) : (
-                        <div style={{ color: '#4d5a70' }}>No simulation decision for this window.</div>
-                      )}
-                    </div>
-                  </Popup>
                 </Rectangle>
               );
             })}
 
             {/* Repositioning Movement Arrows */}
-            {moveLines.map(({ from, to, mv }, i) => (
+            {moveLines.map(({ from, to }, i) => (
               <React.Fragment key={`move-${i}`}>
                 <Polyline
                   positions={[from, to]}
                   pathOptions={{
                     color: arrowColor,
                     weight: 2.5,
-                    opacity: 0.65,
-                    dashArray: '5,5',
+                    opacity: 0.7,
+                    dashArray: '6,6',
                   }}
+                  interactive={false}
                 />
                 <ArrowHead from={from} to={to} color={arrowColor} />
               </React.Fragment>
@@ -463,10 +517,11 @@ export default function LeafletCityMap({
         </div>
 
         <div className="flex justify-between items-center text-xs text-text-muted mt-2">
-          <span>Click any zone to inspect actual simulation outputs.</span>
+          <span>Click any zone to inspect actual simulation values in detail panel.</span>
           {decision && (
             <span className="font-mono text-accent">
-              Window {windowIndex} (t={decision.t}–{decision.t + 15} min) · {decision.moves.filter(m => m.accepted).length} repositioning moves accepted
+              Window {windowIndex} (t={decision.t}–{decision.t + 15} min) ·{' '}
+              {decision.moves.filter((m) => m.accepted).length} repositioning moves accepted
             </span>
           )}
         </div>
@@ -474,11 +529,11 @@ export default function LeafletCityMap({
 
       {/* Zone Detail Side Panel */}
       {selectedZone !== null && (
-        <div className="card p-4 min-w-[220px] max-w-xs shrink-0 animate-in fade-in duration-150">
+        <div className="card p-4 min-w-[230px] max-w-xs shrink-0 animate-in fade-in duration-150">
           <div className="flex items-center justify-between mb-3 border-b border-border pb-2">
             <div className="flex items-center gap-2">
               <div
-                className="w-3.5 h-3.5 rounded-xs"
+                className="w-3.5 h-3.5 rounded-xs shrink-0"
                 style={{ backgroundColor: ROLE_COLORS[city.role_of[selectedZone]] ?? '#64748b' }}
               />
               <div>
@@ -492,7 +547,7 @@ export default function LeafletCityMap({
             </div>
             <button
               onClick={() => setSelectedZone(null)}
-              className="text-text-muted hover:text-text-primary text-xs p-1"
+              className="text-text-muted hover:text-text-primary text-xs p-1 cursor-pointer"
             >
               ✕
             </button>
@@ -510,11 +565,14 @@ export default function LeafletCityMap({
                 ['Idle drivers', decision.idle[selectedZone]],
                 ['Incoming drivers', decision.incoming[selectedZone]],
                 ['Effective supply', (decision.eff_supply[selectedZone] ?? 0).toFixed(2)],
-                ['Shortage risk', ((decision.risk[selectedZone] ?? 0) * 100).toFixed(1) + '%'],
+                ['Shortage risk', `${((decision.risk[selectedZone] ?? 0) * 100).toFixed(1)}%`],
                 ['Moves recommended out', decision.moves_out[selectedZone]],
                 ['Moves recommended in', decision.moves_in[selectedZone]],
               ] as [string, string | number][]).map(([label, value]) => (
-                <div key={label as string} className="flex justify-between gap-2 py-0.5 border-b border-border/40 last:border-0">
+                <div
+                  key={label as string}
+                  className="flex justify-between gap-2 py-0.5 border-b border-border/40 last:border-0"
+                >
                   <span className="text-text-muted">{label}</span>
                   <span className="font-mono text-text-primary font-medium">{value}</span>
                 </div>

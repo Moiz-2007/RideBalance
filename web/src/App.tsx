@@ -63,7 +63,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [showConfig, setShowConfig] = useState(false);
 
-  // Simulation parameters
+  // Simulation parameters (defaulting to 16 zones from backend configuration)
   const [nZones, setNZones] = useState(16);
   const [nDrivers, setNDrivers] = useState(60);
   const [durationMin, setDurationMin] = useState(120);
@@ -93,16 +93,16 @@ export default function App() {
     }
 
     const payload: SimRequest = {
-      n_zones: nZones,
-      n_drivers: nDrivers,
-      duration_min: durationMin,
-      decision_interval: decisionInterval,
-      demand_intensity: demandIntensity,
-      seed,
+      n_zones: customParams?.n_zones ?? nZones,
+      n_drivers: customParams?.n_drivers ?? nDrivers,
+      duration_min: customParams?.duration_min ?? durationMin,
+      decision_interval: customParams?.decision_interval ?? decisionInterval,
+      demand_intensity: customParams?.demand_intensity ?? demandIntensity,
+      seed: customParams?.seed ?? seed,
       scenarios: scenariosList,
       combine_mode: 'multiplicative',
       strategies: ['B0', 'B1', 'B2', 'P'],
-      n_runs: nRuns,
+      n_runs: customParams?.n_runs ?? nRuns,
       ...customParams,
     };
 
@@ -117,10 +117,25 @@ export default function App() {
     }
   };
 
-  // Run initial simulation on load for seamless demonstration
+  // Inspect backend defaults on load and run initial simulation
   useEffect(() => {
-    runSimulation();
+    api.getDefaults()
+      .then((cfg) => {
+        if (cfg?.defaults?.n_zones) {
+          const defaultZones = Number(cfg.defaults.n_zones);
+          setNZones(defaultZones);
+          runSimulation({ n_zones: defaultZones });
+        } else {
+          runSimulation();
+        }
+      })
+      .catch(() => {
+        runSimulation();
+      });
   }, []);
+
+  const gridCols = Math.ceil(Math.sqrt(nZones));
+  const gridRows = Math.ceil(nZones / gridCols);
 
   return (
     <div className="flex h-screen w-full bg-surface text-text-primary overflow-hidden font-sans">
@@ -152,7 +167,7 @@ export default function App() {
               <button
                 key={item.id}
                 onClick={() => setActivePage(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-md text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-emerald-950/40 text-accent border-l-2 border-accent'
                     : 'text-text-secondary hover:text-text-primary hover:bg-surface-200'
@@ -169,7 +184,11 @@ export default function App() {
         <div className="p-4 border-t border-border bg-surface/50 text-[11px] text-text-muted space-y-1">
           <div className="flex items-center justify-between">
             <span>Synthetic City</span>
-            <span className="font-mono text-text-secondary">4×4 (16 zones)</span>
+            <span className="font-mono text-text-secondary">
+              {result
+                ? `${result.city.rows}×${result.city.cols} (${result.city.n_zones} zones)`
+                : `${gridRows}×${gridCols} (${nZones} zones)`}
+            </span>
           </div>
           <div className="flex items-center justify-between">
             <span>Engine</span>
@@ -216,7 +235,7 @@ export default function App() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setShowConfig(true)}
-              className="btn-secondary text-xs py-1.5 px-3"
+              className="btn-secondary text-xs py-1.5 px-3 cursor-pointer"
               title="Simulation parameters"
             >
               <Settings size={14} />
@@ -226,7 +245,7 @@ export default function App() {
             <button
               onClick={() => runSimulation()}
               disabled={loading}
-              className="btn-primary text-xs py-1.5 px-4 font-semibold shadow-sm"
+              className="btn-primary text-xs py-1.5 px-4 font-semibold shadow-sm cursor-pointer"
             >
               {loading ? (
                 <>
@@ -250,7 +269,7 @@ export default function App() {
               <AlertCircle size={14} />
               <span>{error}</span>
             </div>
-            <button onClick={() => setError(null)} className="text-red-400 hover:text-white">
+            <button onClick={() => setError(null)} className="text-red-400 hover:text-white cursor-pointer">
               <X size={14} />
             </button>
           </div>
@@ -308,7 +327,7 @@ export default function App() {
               </div>
               <button
                 onClick={() => setShowConfig(false)}
-                className="text-text-muted hover:text-text-primary p-1 rounded"
+                className="text-text-muted hover:text-text-primary p-1 rounded cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -321,17 +340,49 @@ export default function App() {
                 <div>
                   <div className="flex justify-between mb-1">
                     <span className="text-text-secondary">Number of zones</span>
-                    <span className="font-mono text-text-primary">{nZones} (4×4 grid)</span>
+                    <span className="font-mono text-text-primary font-semibold">
+                      {nZones} zones ({gridRows}×{gridCols} grid)
+                    </span>
                   </div>
                   <input
                     type="range"
-                    min="9"
-                    max="25"
+                    min="4"
+                    max="36"
                     step="1"
                     value={nZones}
                     onChange={(e) => setNZones(Number(e.target.value))}
                     className="w-full accent-accent h-1.5 rounded cursor-pointer"
                   />
+                  <div className="flex justify-between text-[10px] text-text-muted mt-1">
+                    <button
+                      type="button"
+                      onClick={() => setNZones(9)}
+                      className={`cursor-pointer hover:underline ${nZones === 9 ? 'text-accent font-bold' : ''}`}
+                    >
+                      9 (3×3)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNZones(16)}
+                      className={`cursor-pointer hover:underline ${nZones === 16 ? 'text-accent font-bold' : ''}`}
+                    >
+                      16 (4×4 Standard)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNZones(25)}
+                      className={`cursor-pointer hover:underline ${nZones === 25 ? 'text-accent font-bold' : ''}`}
+                    >
+                      25 (5×5)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNZones(36)}
+                      className={`cursor-pointer hover:underline ${nZones === 36 ? 'text-accent font-bold' : ''}`}
+                    >
+                      36 (6×6)
+                    </button>
+                  </div>
                 </div>
 
                 <div>
@@ -468,7 +519,7 @@ export default function App() {
                   runSimulation();
                 }}
                 disabled={loading}
-                className="btn-primary w-full justify-center text-xs"
+                className="btn-primary w-full justify-center text-xs cursor-pointer"
               >
                 Apply &amp; Re-run
               </button>
