@@ -14,107 +14,97 @@ import {
   Cell,
   ErrorBar,
 } from 'recharts';
-import type { SimulationResult, DecisionWindow, CityInfo } from '../types';
-import { STRATEGY_COLORS, STRATEGY_LABELS, ROLE_COLORS } from '../types';
+import type { SimulationResult, DecisionWindow, CityInfo, SweepResult } from '../types';
+import { STRATEGY_COLORS, STRATEGY_LABELS } from '../types';
 import { SectionHeading } from './ui';
 
-// ── Chart 1: Demand & Effective Supply Over Simulation Time ──────────────────
+const GRID_COLOR = 'rgba(234, 229, 217, 0.08)';
+const TOOLTIP_STYLE = {
+  backgroundColor: '#1E1D1A',
+  border: '1px solid rgba(234, 229, 217, 0.22)',
+  borderRadius: 2,
+  fontSize: 12,
+};
+const TOOLTIP_LABEL = { color: '#EAE5D9', fontFamily: 'JetBrains Mono, monospace', fontSize: 11 };
 
-interface DemandSupplyTimelineProps {
+// ── Chart 1: Demand & Effective Supply Over Time ─────────────────────────────
+export function DemandSupplyTimeline({
+  decisions,
+  strategyName = 'P',
+}: {
   decisions: DecisionWindow[];
   strategyName?: string;
-}
-
-export function DemandSupplyTimeline({ decisions, strategyName = 'P' }: DemandSupplyTimelineProps) {
+}) {
   if (!decisions || decisions.length === 0) {
     return (
-      <div className="card p-4 text-center text-xs text-text-muted">
+      <div className="py-8 text-[13px] text-[#8C8678] border-y border-[var(--rb-line)]">
         No decision window time-series available.
       </div>
     );
   }
 
-  const timelineData = decisions.map((d) => {
-    const totalActual = d.actual.reduce<number>((acc, v) => acc + (v ?? 0), 0);
-    const totalForecast = d.forecast.reduce<number>((acc, v) => acc + (v ?? 0), 0);
-    const totalEffSupply = d.eff_supply.reduce<number>((acc, v) => acc + (v ?? 0), 0);
-    const totalIdle = d.idle.reduce<number>((acc, v) => acc + v, 0);
-    const totalIncoming = d.incoming.reduce<number>((acc, v) => acc + v, 0);
-
-    return {
-      time: `${d.t}m`,
-      minute: d.t,
-      window: `W${d.window}`,
-      'Actual Demand': Number(totalActual.toFixed(1)),
-      'Predicted Demand': Number(totalForecast.toFixed(1)),
-      'Effective Supply': Number(totalEffSupply.toFixed(1)),
-      'Idle Drivers': totalIdle,
-      'Incoming Drivers': totalIncoming,
-    };
-  });
+  const timelineData = decisions.map((d) => ({
+    time: `${d.t}m`,
+    actual: Number(d.actual.reduce<number>((a, v) => a + (v ?? 0), 0).toFixed(1)),
+    forecast: Number(d.forecast.reduce<number>((a, v) => a + (v ?? 0), 0).toFixed(1)),
+    effSupply: Number(d.eff_supply.reduce<number>((a, v) => a + (v ?? 0), 0).toFixed(1)),
+    idle: d.idle.reduce<number>((a, v) => a + v, 0),
+  }));
 
   return (
-    <div className="card p-4">
-      <SectionHeading
-        sub={`Total system-wide demand vs effective supply across 15-min decision windows for strategy ${STRATEGY_LABELS[strategyName] ?? strategyName}. Units: requests / driver supply units.`}
-      >
-        Demand and Effective Supply Over Simulation Time
+    <div>
+      <SectionHeading sub={`System-wide demand vs effective supply across windows (${STRATEGY_LABELS[strategyName] ?? strategyName}).`}>
+        Demand &amp; Effective Supply Over Time
       </SectionHeading>
 
-      <ResponsiveContainer width="100%" height={260}>
-        <LineChart data={timelineData} margin={{ top: 12, right: 24, left: 8, bottom: 8 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#2a3347" />
-          <XAxis
-            dataKey="time"
-            tick={{ fill: '#8892a4', fontSize: 11 }}
-            label={{ value: 'Simulation Time (min)', position: 'insideBottom', offset: -4, fill: '#64748b', fontSize: 11 }}
-          />
-          <YAxis
-            tick={{ fill: '#8892a4', fontSize: 11 }}
-            label={{ value: 'Fleet / Request Count', angle: -90, position: 'insideLeft', offset: 8, fill: '#64748b', fontSize: 11 }}
-          />
+      <ResponsiveContainer width="100%" height={270}>
+        <LineChart data={timelineData} margin={{ top: 10, right: 20, left: 0, bottom: 8 }}>
+          <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+          <XAxis dataKey="time" stroke="rgba(234,229,217,0.16)" tick={{ fill: '#8C8678', fontSize: 11 }} />
+          <YAxis stroke="rgba(234,229,217,0.16)" tick={{ fill: '#8C8678', fontSize: 11 }} width={40} />
           <Tooltip
-            contentStyle={{ backgroundColor: '#161b25', border: '1px solid #2a3347', borderRadius: 6 }}
-            labelStyle={{ color: '#e8ecf4', fontSize: 12, fontWeight: 600 }}
-            formatter={(value: any, name: any) => [`${value} units`, name]}
+            contentStyle={TOOLTIP_STYLE}
+            labelStyle={TOOLTIP_LABEL}
+            formatter={(value: unknown, name: unknown) => [`${value}`, String(name)]}
           />
-          <Legend
-            wrapperStyle={{ paddingTop: 14, fontSize: 11 }}
-            formatter={(val) => <span style={{ color: '#cbd5e1' }}>{val}</span>}
-          />
+          <Legend wrapperStyle={{ paddingTop: 12, fontSize: 12 }} />
           <Line
             type="monotone"
-            dataKey="Actual Demand"
-            stroke="#f59e0b"
+            dataKey="actual"
+            name="Actual demand"
+            stroke="#C85A44"
             strokeWidth={2}
-            dot={{ r: 3 }}
-            name="Actual Demand"
+            dot={{ r: 3, fill: '#C85A44' }}
+            isAnimationActive={false}
           />
           <Line
             type="monotone"
-            dataKey="Predicted Demand"
-            stroke="#a78bfa"
-            strokeWidth={2}
-            strokeDasharray="4 4"
-            dot={{ r: 2 }}
-            name="Predicted Demand"
-          />
-          <Line
-            type="monotone"
-            dataKey="Effective Supply"
-            stroke="#10b981"
-            strokeWidth={2.5}
-            dot={{ r: 4 }}
-            name="Effective Supply"
-          />
-          <Line
-            type="monotone"
-            dataKey="Idle Drivers"
-            stroke="#38bdf8"
+            dataKey="forecast"
+            name="Forecast demand"
+            stroke="#B3AC9E"
             strokeWidth={1.5}
-            strokeDasharray="2 2"
+            strokeDasharray="4 4"
             dot={false}
-            name="Idle Drivers"
+            isAnimationActive={false}
+          />
+          <Line
+            type="monotone"
+            dataKey="effSupply"
+            name="Effective supply"
+            stroke="#D69A36"
+            strokeWidth={2.5}
+            dot={{ r: 3.5, fill: '#D69A36' }}
+            isAnimationActive={false}
+          />
+          <Line
+            type="monotone"
+            dataKey="idle"
+            name="Idle drivers"
+            stroke="#6E8CA8"
+            strokeWidth={1.5}
+            strokeDasharray="2 3"
+            dot={false}
+            isAnimationActive={false}
           />
         </LineChart>
       </ResponsiveContainer>
@@ -123,104 +113,82 @@ export function DemandSupplyTimeline({ decisions, strategyName = 'P' }: DemandSu
 }
 
 // ── Chart 2: Predicted Demand & Shortage Risk by Zone ────────────────────────
-
-interface ZoneDemandRiskChartProps {
+export function ZoneDemandRiskChart({
+  city,
+  decision,
+  windowIndex,
+}: {
   city: CityInfo;
   decision: DecisionWindow | null;
   windowIndex: number;
-}
-
-export function ZoneDemandRiskChart({ city, decision, windowIndex }: ZoneDemandRiskChartProps) {
+}) {
   if (!decision) {
     return (
-      <div className="card p-4 text-center text-xs text-text-muted">
+      <div className="py-8 text-[13px] text-[#8C8678] border-y border-[var(--rb-line)]">
         No decision data for window {windowIndex}.
       </div>
     );
   }
 
-  const zoneData = city.ids.map((id, idx) => {
-    const forecast = decision.forecast[idx] ?? 0;
-    const actual = decision.actual[idx] ?? 0;
-    const risk = (decision.risk[idx] ?? 0) * 100;
-    const effSupply = decision.eff_supply[idx] ?? 0;
-    const role = city.role_of[idx];
-
-    return {
-      zone: id,
-      role,
-      roleColor: ROLE_COLORS[role] ?? '#64748b',
-      'Predicted Demand (req)': Number(forecast.toFixed(1)),
-      'Actual Demand (req)': actual,
-      'Effective Supply': Number(effSupply.toFixed(1)),
-      'Shortage Risk (%)': Number(risk.toFixed(1)),
-    };
-  });
+  const zoneData = city.ids.map((id, idx) => ({
+    zone: id,
+    forecast: Number((decision.forecast[idx] ?? 0).toFixed(1)),
+    effSupply: Number((decision.eff_supply[idx] ?? 0).toFixed(1)),
+    riskPct: Number(((decision.risk[idx] ?? 0) * 100).toFixed(1)),
+  }));
 
   return (
-    <div className="card p-4">
+    <div>
       <SectionHeading
-        sub={`Zone-level metrics for Window ${windowIndex} (t=${decision.t}–${decision.t + 15} min). Left axis: demand requests; Right axis: shortage risk percentage (independent axes to prevent misleading scale distortion).`}
+        sub={`Window ${windowIndex} (t=${decision.t}m). Bars use request/driver count on left axis; line uses shortage probability (%) on right axis.`}
       >
-        Predicted Demand and Shortage Risk by Zone
+        Zone Demand, Effective Supply &amp; Shortage Risk
       </SectionHeading>
 
-      <ResponsiveContainer width="100%" height={320}>
-        <ComposedChart data={zoneData} margin={{ top: 12, right: 30, left: 10, bottom: 20 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#2a3347" />
+      <ResponsiveContainer width="100%" height={290}>
+        <ComposedChart data={zoneData} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
+          <CartesianGrid stroke={GRID_COLOR} vertical={false} />
           <XAxis
             dataKey="zone"
-            tick={{ fill: '#8892a4', fontSize: 10, fontFamily: 'monospace' }}
-            label={{ value: 'Synthetic Zones (Z00–Z15)', position: 'insideBottom', offset: -10, fill: '#64748b', fontSize: 11 }}
+            stroke="rgba(234,229,217,0.16)"
+            tick={{ fill: '#8C8678', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
           />
           <YAxis
             yAxisId="left"
-            tick={{ fill: '#8892a4', fontSize: 11 }}
-            label={{ value: 'Predicted Demand (requests)', angle: -90, position: 'insideLeft', offset: 6, fill: '#38bdf8', fontSize: 10 }}
+            stroke="rgba(234,229,217,0.16)"
+            tick={{ fill: '#8C8678', fontSize: 11 }}
+            width={36}
           />
           <YAxis
             yAxisId="right"
             orientation="right"
             domain={[0, 100]}
-            tick={{ fill: '#8892a4', fontSize: 11 }}
+            stroke="rgba(234,229,217,0.16)"
+            tick={{ fill: '#8C8678', fontSize: 11 }}
             tickFormatter={(v) => `${v}%`}
-            label={{ value: 'Shortage Risk (%)', angle: 90, position: 'insideRight', offset: 10, fill: '#ef4444', fontSize: 10 }}
+            width={42}
           />
           <Tooltip
-            contentStyle={{ backgroundColor: '#161b25', border: '1px solid #2a3347', borderRadius: 6 }}
-            labelStyle={{ color: '#e8ecf4', fontSize: 12, fontWeight: 700 }}
-            formatter={(value: any, name: any) => {
-              if (name === 'Shortage Risk (%)') return [`${value}%`, name];
-              if (name === 'Predicted Demand (req)') return [`${value} req`, name];
-              if (name === 'Effective Supply') return [`${value} drivers`, name];
-              return [value, name];
+            contentStyle={TOOLTIP_STYLE}
+            labelStyle={TOOLTIP_LABEL}
+            formatter={(value: unknown, name: unknown) => {
+              const s = String(name);
+              if (s.includes('risk')) return [`${value}%`, s];
+              return [`${value}`, s];
             }}
           />
-          <Legend
-            wrapperStyle={{ paddingTop: 14, fontSize: 11 }}
-            formatter={(val) => <span style={{ color: '#cbd5e1' }}>{val}</span>}
-          />
-          <Bar
-            yAxisId="left"
-            dataKey="Predicted Demand (req)"
-            fill="#3b82f6"
-            opacity={0.85}
-            radius={[3, 3, 0, 0]}
-          />
-          <Bar
-            yAxisId="left"
-            dataKey="Effective Supply"
-            fill="#10b981"
-            opacity={0.7}
-            radius={[3, 3, 0, 0]}
-          />
+          <Legend wrapperStyle={{ paddingTop: 12, fontSize: 12 }} />
+          <Bar yAxisId="left" dataKey="forecast" name="Forecast demand" fill="#6E8CA8" radius={[1, 1, 0, 0]} isAnimationActive={false} />
+          <Bar yAxisId="left" dataKey="effSupply" name="Effective supply" fill="#7FA682" radius={[1, 1, 0, 0]} isAnimationActive={false} />
           <Line
             yAxisId="right"
             type="monotone"
-            dataKey="Shortage Risk (%)"
-            stroke="#ef4444"
-            strokeWidth={2.5}
-            dot={{ r: 3, fill: '#ef4444' }}
+            dataKey="riskPct"
+            name="Shortage risk (%)"
+            stroke="#C85A44"
+            strokeWidth={2}
+            dot={{ r: 3, fill: '#C85A44' }}
+            isAnimationActive={false}
           />
         </ComposedChart>
       </ResponsiveContainer>
@@ -229,12 +197,7 @@ export function ZoneDemandRiskChart({ city, decision, windowIndex }: ZoneDemandR
 }
 
 // ── Chart 3: Service Rate & Average Wait Across Strategies ───────────────────
-
-interface ServiceWaitComparisonProps {
-  result: SimulationResult;
-}
-
-export function ServiceWaitComparison({ result }: ServiceWaitComparisonProps) {
+export function ServiceWaitComparison({ result }: { result: SimulationResult }) {
   const strategies = Object.keys(result.strategies);
 
   const getMetric = (s: string, metric: string): number => {
@@ -248,62 +211,76 @@ export function ServiceWaitComparison({ result }: ServiceWaitComparisonProps) {
   const chartData = strategies.map((s) => ({
     strategy: s,
     label: s,
-    fullName: STRATEGY_LABELS[s] ?? s,
-    'Service Rate (%)': Number((getMetric(s, 'service_rate') * 100).toFixed(1)),
-    'Avg Wait (min)': Number(getMetric(s, 'avg_wait_min').toFixed(2)),
+    serviceRate: Number((getMetric(s, 'service_rate') * 100).toFixed(1)),
+    avgWait: Number(getMetric(s, 'avg_wait_min').toFixed(2)),
   }));
 
+  const maxWait = Math.max(...chartData.map((d) => d.avgWait), 1);
+
   return (
-    <div className="card p-4">
+    <div>
       <SectionHeading
-        sub="Comparing customer experience metrics across B0, B1, B2, and P. Left Y-axis: Service Rate (% served); Right Y-axis: Average Wait (minutes for served rides). Separate axes preserve genuine unit scales."
+        sub="Separate axes: bars show service rate (%) on left; line shows mean wait for served requests (min) on right."
       >
-        Service Rate and Average Wait Across Strategies
+        Service Rate vs. Average Wait
       </SectionHeading>
 
-      <ResponsiveContainer width="100%" height={280}>
-        <ComposedChart data={chartData} margin={{ top: 12, right: 30, left: 10, bottom: 10 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#2a3347" />
-          <XAxis dataKey="label" tick={{ fill: '#8892a4', fontSize: 11 }} />
+      <ResponsiveContainer width="100%" height={290}>
+        <ComposedChart data={chartData} margin={{ top: 12, right: 20, left: 0, bottom: 8 }}>
+          <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+          <XAxis dataKey="label" stroke="rgba(234,229,217,0.16)" tick={{ fill: '#EAE5D9', fontSize: 12 }} />
           <YAxis
             yAxisId="left"
             domain={[0, 100]}
-            tick={{ fill: '#8892a4', fontSize: 11 }}
+            stroke="rgba(234,229,217,0.16)"
+            tick={{ fill: '#8C8678', fontSize: 11 }}
             tickFormatter={(v) => `${v}%`}
-            label={{ value: 'Service Rate (%)', angle: -90, position: 'insideLeft', offset: 6, fill: '#10b981', fontSize: 11 }}
+            width={44}
           />
           <YAxis
             yAxisId="right"
             orientation="right"
-            tick={{ fill: '#8892a4', fontSize: 11 }}
+            domain={[0, Math.ceil(maxWait * 1.25)]}
+            stroke="rgba(234,229,217,0.16)"
+            tick={{ fill: '#8C8678', fontSize: 11 }}
             tickFormatter={(v) => `${v}m`}
-            label={{ value: 'Average Wait (min)', angle: 90, position: 'insideRight', offset: 12, fill: '#f59e0b', fontSize: 11 }}
+            width={40}
           />
           <Tooltip
-            contentStyle={{ backgroundColor: '#161b25', border: '1px solid #2a3347', borderRadius: 6 }}
-            formatter={(value: any, name: any) => {
-              if (name === 'Service Rate (%)') return [`${value}%`, name];
-              if (name === 'Avg Wait (min)') return [`${value} min`, name];
-              return [value, name];
+            contentStyle={TOOLTIP_STYLE}
+            labelStyle={TOOLTIP_LABEL}
+            labelFormatter={(lbl) => STRATEGY_LABELS[String(lbl)] ?? String(lbl)}
+            formatter={(value: unknown, name: unknown) => {
+              const s = String(name);
+              return [s.includes('Service') ? `${value}%` : `${value} min`, s];
             }}
-            labelFormatter={(lbl) => STRATEGY_LABELS[lbl as string] ?? lbl}
           />
           <Legend
-            wrapperStyle={{ paddingTop: 10, fontSize: 11 }}
-            formatter={(val) => <span style={{ color: '#cbd5e1' }}>{val}</span>}
+            wrapperStyle={{ paddingTop: 12, fontSize: 12 }}
           />
-          <Bar yAxisId="left" dataKey="Service Rate (%)" radius={[3, 3, 0, 0]}>
+          <Bar
+            yAxisId="left"
+            dataKey="serviceRate"
+            name="Service rate (%)"
+            fill="#D69A36"
+            radius={[1, 1, 0, 0]}
+            barSize={54}
+            isAnimationActive={false}
+          >
             {chartData.map((entry) => (
-              <Cell key={entry.strategy} fill={STRATEGY_COLORS[entry.strategy] ?? '#64748b'} />
+              <Cell key={entry.strategy} fill={STRATEGY_COLORS[entry.strategy] ?? '#8C8678'} />
             ))}
           </Bar>
           <Line
             yAxisId="right"
-            type="monotone"
-            dataKey="Avg Wait (min)"
-            stroke="#f59e0b"
-            strokeWidth={3}
-            dot={{ r: 5, fill: '#f59e0b' }}
+            type="linear"
+            dataKey="avgWait"
+            name="Avg wait (min)"
+            stroke="#EAE5D9"
+            strokeWidth={2}
+            connectNulls
+            dot={{ r: 4.5, fill: '#171715', stroke: '#EAE5D9', strokeWidth: 2 }}
+            isAnimationActive={false}
           />
         </ComposedChart>
       </ResponsiveContainer>
@@ -311,13 +288,8 @@ export function ServiceWaitComparison({ result }: ServiceWaitComparisonProps) {
   );
 }
 
-// ── Chart 4: Empty Travel Distance & Repositioning Cost by Strategy ──────────
-
-interface EmptyTravelCostChartProps {
-  result: SimulationResult;
-}
-
-export function EmptyTravelCostChart({ result }: EmptyTravelCostChartProps) {
+// ── Chart 4: Empty Travel Distance & Cost Breakdown ──────────────────────────
+export function EmptyTravelCostChart({ result }: { result: SimulationResult }) {
   const strategies = Object.keys(result.strategies);
 
   const getMetric = (s: string, metric: string): number => {
@@ -329,75 +301,64 @@ export function EmptyTravelCostChart({ result }: EmptyTravelCostChartProps) {
   };
 
   const kmData = strategies.map((s) => ({
-    strategy: s,
     label: s,
-    'Pickup Empty km': Math.round(getMetric(s, 'empty_km_pickup')),
-    'Repositioning Empty km': Math.round(getMetric(s, 'empty_km_reposition')),
-    'Total Empty km': Math.round(getMetric(s, 'empty_km_total')),
+    pickupKm: Math.round(getMetric(s, 'empty_km_pickup')),
+    repositionKm: Math.round(getMetric(s, 'empty_km_reposition')),
   }));
 
   const costData = strategies.map((s) => ({
-    strategy: s,
     label: s,
-    'Relocation Cost (₹)': Math.round(getMetric(s, 'relocation_cost_est')),
-    'Total Empty Cost (₹)': Math.round(getMetric(s, 'empty_cost_est')),
+    relocCost: Math.round(getMetric(s, 'relocation_cost_est')),
+    totalEmptyCost: Math.round(getMetric(s, 'empty_cost_est')),
   }));
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      {/* Distance Chart */}
-      <div className="card p-4">
-        <SectionHeading
-          sub="Breakdown of kilometres traveled without passengers. Pickup empty km vs proactive repositioning empty km."
-        >
-          Empty Travel Distance by Strategy (km)
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+      <div>
+        <SectionHeading sub="Pickup travel vs proactive repositioning (unloaded km).">
+          Empty Travel Distance (km)
         </SectionHeading>
-
-        <ResponsiveContainer width="100%" height={240}>
-          <BarChart data={kmData} margin={{ top: 8, right: 16, left: 8, bottom: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#2a3347" />
-            <XAxis dataKey="label" tick={{ fill: '#8892a4', fontSize: 11 }} />
-            <YAxis
-              tick={{ fill: '#8892a4', fontSize: 11 }}
-              label={{ value: 'Distance (km)', angle: -90, position: 'insideLeft', offset: 8, fill: '#64748b', fontSize: 10 }}
-            />
+        <ResponsiveContainer width="100%" height={250}>
+          <BarChart data={kmData} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
+            <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+            <XAxis dataKey="label" stroke="rgba(234,229,217,0.16)" tick={{ fill: '#EAE5D9', fontSize: 12 }} />
+            <YAxis stroke="rgba(234,229,217,0.16)" tick={{ fill: '#8C8678', fontSize: 11 }} width={42} />
             <Tooltip
-              contentStyle={{ backgroundColor: '#161b25', border: '1px solid #2a3347', borderRadius: 6 }}
-              formatter={(v: any, name: any) => [`${Number(v).toLocaleString()} km`, name]}
-              labelFormatter={(lbl) => STRATEGY_LABELS[lbl as string] ?? lbl}
+              contentStyle={TOOLTIP_STYLE}
+              labelStyle={TOOLTIP_LABEL}
+              formatter={(v: unknown, name: unknown) => [`${Number(v).toLocaleString('en-IN')} km`, String(name)]}
+              labelFormatter={(lbl) => STRATEGY_LABELS[String(lbl)] ?? String(lbl)}
             />
-            <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar dataKey="Pickup Empty km" stackId="km" fill="#64748b" radius={[0, 0, 0, 0]} />
-            <Bar dataKey="Repositioning Empty km" stackId="km" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+            <Legend wrapperStyle={{ paddingTop: 10, fontSize: 12 }} />
+            <Bar dataKey="pickupKm" name="Pickup empty km" stackId="km" fill="#5D5A52" barSize={46} isAnimationActive={false} />
+            <Bar dataKey="repositionKm" name="Repositioning km" stackId="km" fill="#D69A36" radius={[1, 1, 0, 0]} barSize={46} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Cost Chart */}
-      <div className="card p-4">
-        <SectionHeading
-          sub="Estimated operational cost based on fuel/wear per empty km (model assumption: ₹8/km). Displayed on dedicated ₹ axis."
-        >
-          Repositioning & Empty Travel Cost (₹)
+      <div>
+        <SectionHeading sub="Model assumption: ₹8 per empty km (not a commercial tariff).">
+          Estimated Empty-Travel Cost (₹)
         </SectionHeading>
-
-        <ResponsiveContainer width="100%" height={240}>
-          <BarChart data={costData} margin={{ top: 8, right: 16, left: 16, bottom: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#2a3347" />
-            <XAxis dataKey="label" tick={{ fill: '#8892a4', fontSize: 11 }} />
+        <ResponsiveContainer width="100%" height={250}>
+          <BarChart data={costData} margin={{ top: 8, right: 12, left: 4, bottom: 8 }}>
+            <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+            <XAxis dataKey="label" stroke="rgba(234,229,217,0.16)" tick={{ fill: '#EAE5D9', fontSize: 12 }} />
             <YAxis
-              tick={{ fill: '#8892a4', fontSize: 11 }}
+              stroke="rgba(234,229,217,0.16)"
+              tick={{ fill: '#8C8678', fontSize: 11 }}
               tickFormatter={(v) => `₹${v}`}
-              label={{ value: 'Cost (₹)', angle: -90, position: 'insideLeft', offset: 6, fill: '#64748b', fontSize: 10 }}
+              width={52}
             />
             <Tooltip
-              contentStyle={{ backgroundColor: '#161b25', border: '1px solid #2a3347', borderRadius: 6 }}
-              formatter={(v: any, name: any) => [`₹${Number(v).toLocaleString()}`, name]}
-              labelFormatter={(lbl) => STRATEGY_LABELS[lbl as string] ?? lbl}
+              contentStyle={TOOLTIP_STYLE}
+              labelStyle={TOOLTIP_LABEL}
+              formatter={(v: unknown, name: unknown) => [`₹${Number(v).toLocaleString('en-IN')}`, String(name)]}
+              labelFormatter={(lbl) => STRATEGY_LABELS[String(lbl)] ?? String(lbl)}
             />
-            <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar dataKey="Relocation Cost (₹)" fill="#f59e0b" radius={[2, 2, 0, 0]} />
-            <Bar dataKey="Total Empty Cost (₹)" fill="#a78bfa" radius={[2, 2, 0, 0]} />
+            <Legend wrapperStyle={{ paddingTop: 10, fontSize: 12 }} />
+            <Bar dataKey="relocCost" name="Repositioning cost" fill="#D69A36" radius={[1, 1, 0, 0]} barSize={28} isAnimationActive={false} />
+            <Bar dataKey="totalEmptyCost" name="Total empty cost" fill="#6E8CA8" radius={[1, 1, 0, 0]} barSize={28} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -405,100 +366,191 @@ export function EmptyTravelCostChart({ result }: EmptyTravelCostChartProps) {
   );
 }
 
-// ── Chart 5: Batch Uncertainty Intervals ─────────────────────────────────────
-
-interface BatchCIChartProps {
-  result: SimulationResult;
-  metricKey?: string;
-  metricLabel?: string;
-}
-
+// ── Chart 5: Batch 95% Confidence Intervals ──────────────────────────────────
 export function BatchCIChart({
   result,
   metricKey = 'service_rate',
-  metricLabel = 'Service Rate',
-}: BatchCIChartProps) {
-  if (result.mode !== 'batch' || !result.summary) {
-    return (
-      <div className="card p-4 text-xs text-text-secondary bg-surface-200/40 border border-border">
-        <p className="font-semibold text-text-primary mb-1">Batch Uncertainty & Confidence Intervals</p>
-        <p className="text-text-muted">
-          Current run is a single simulation run. To view 95% confidence intervals and paired statistical comparisons,
-          increase <code className="text-accent">n_runs ≥ 5</code> in Config and click <strong>Apply & Re-run</strong>.
-        </p>
-      </div>
-    );
-  }
+  metricLabel = 'Service rate',
+}: {
+  result: SimulationResult;
+  metricKey?: string;
+  metricLabel?: string;
+}) {
+  if (result.mode !== 'batch' || !result.summary) return null;
 
   const strategies = [...new Set(result.summary.map((r) => r.strategy))];
+  const isRate = metricKey === 'service_rate';
+  const factor = isRate ? 100 : 1;
 
   const chartData = strategies
     .map((s) => {
       const row = result.summary!.find((r) => r.strategy === s && r.metric === metricKey);
       if (!row || row.mean === null) return null;
-
-      const isRate = metricKey === 'service_rate';
-      const factor = isRate ? 100 : 1;
-
       const meanVal = row.mean * factor;
-      const ciLowDiff = row.ci_low !== null ? (row.mean - row.ci_low) * factor : 0;
-      const ciHighDiff = row.ci_high !== null ? (row.ci_high - row.mean) * factor : 0;
-
+      const loVal = row.ci_low !== null ? row.ci_low * factor : meanVal;
+      const hiVal = row.ci_high !== null ? row.ci_high * factor : meanVal;
       return {
         strategy: s,
-        label: STRATEGY_LABELS[s] ?? s,
+        label: s,
         mean: Number(meanVal.toFixed(2)),
-        ci_high: Number(ciHighDiff.toFixed(2)),
-        ci_low: Number(ciLowDiff.toFixed(2)),
-        raw_ci_low: row.ci_low !== null ? (row.ci_low * factor).toFixed(2) : null,
-        raw_ci_high: row.ci_high !== null ? (row.ci_high * factor).toFixed(2) : null,
+        ciLo: Number(loVal.toFixed(2)),
+        ciHi: Number(hiVal.toFixed(2)),
+        rawLo: row.ci_low !== null ? loVal.toFixed(2) : null,
+        rawHi: row.ci_high !== null ? hiVal.toFixed(2) : null,
       };
     })
     .filter(Boolean) as {
     strategy: string;
     label: string;
     mean: number;
-    ci_high: number;
-    ci_low: number;
-    raw_ci_low: string | null;
-    raw_ci_high: string | null;
+    ciLo: number;
+    ciHi: number;
+    rawLo: string | null;
+    rawHi: string | null;
   }[];
 
-  return (
-    <div className="card p-4">
-      <SectionHeading
-        sub={`Mean ± 95% Confidence Intervals over ${result.n_runs} matched-seed simulation runs for ${metricLabel}.`}
-      >
-        Repeated-Run Uncertainty Intervals ({metricLabel})
-      </SectionHeading>
+  const allHi = Math.max(...chartData.map((d) => d.ciHi), 1);
+  const allLo = Math.min(...chartData.map((d) => d.ciLo), 0);
+  const span = Math.max(allHi - allLo, 1);
+  const yMin = isRate ? Math.max(0, Math.floor((allLo - span * 0.6) / 5) * 5) : Math.max(0, Math.floor(allLo - span * 0.4));
+  const yMax = isRate ? Math.min(100, Math.ceil((allHi + span * 0.4) / 5) * 5) : Math.ceil(allHi + span * 0.3);
 
-      <ResponsiveContainer width="100%" height={280}>
-        <ComposedChart data={chartData} margin={{ top: 20, right: 24, left: 16, bottom: 8 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#2a3347" />
-          <XAxis dataKey="label" tick={{ fill: '#8892a4', fontSize: 11 }} />
+  return (
+    <div>
+      <SectionHeading sub={`Mean ± 95% t-interval across ${result.n_runs} matched-seed runs.`}>
+        {metricLabel} — Repeated-Run Confidence Intervals
+      </SectionHeading>
+      <ResponsiveContainer width="100%" height={270}>
+        <BarChart data={chartData} margin={{ top: 18, right: 20, left: 0, bottom: 8 }}>
+          <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+          <XAxis dataKey="label" stroke="rgba(234,229,217,0.16)" tick={{ fill: '#EAE5D9', fontSize: 12 }} />
           <YAxis
-            tick={{ fill: '#8892a4', fontSize: 11 }}
-            tickFormatter={(v) => (metricKey === 'service_rate' ? `${v}%` : String(v))}
+            domain={[yMin, yMax]}
+            stroke="rgba(234,229,217,0.16)"
+            tick={{ fill: '#8C8678', fontSize: 11 }}
+            tickFormatter={(v) => (isRate ? `${v}%` : String(v))}
+            width={48}
           />
           <Tooltip
-            contentStyle={{ backgroundColor: '#161b25', border: '1px solid #2a3347', borderRadius: 6 }}
-            formatter={(value: any, name: any, item: any) => {
-              const d = item.payload;
-              const unit = metricKey === 'service_rate' ? '%' : '';
+            contentStyle={TOOLTIP_STYLE}
+            labelStyle={TOOLTIP_LABEL}
+            labelFormatter={(lbl) => STRATEGY_LABELS[String(lbl)] ?? String(lbl)}
+            formatter={(value: unknown, _name: unknown, item: { payload?: { rawLo: string | null; rawHi: string | null } }) => {
+              const p = item?.payload;
+              const u = isRate ? '%' : '';
               return [
-                `${value}${unit} [95% CI: ${d.raw_ci_low}${unit} – ${d.raw_ci_high}${unit}]`,
+                `${value}${u}${p?.rawLo && p?.rawHi ? `  [95% CI: ${p.rawLo}${u}, ${p.rawHi}${u}]` : ''}`,
                 'Mean',
               ];
             }}
           />
-          <Bar dataKey="mean" radius={[3, 3, 0, 0]}>
-            {chartData.map((entry) => (
-              <Cell key={entry.strategy} fill={STRATEGY_COLORS[entry.strategy] ?? '#64748b'} />
-            ))}
-            <ErrorBar dataKey="ci_high" width={8} strokeWidth={2} stroke="#cbd5e1" direction="y" />
-          </Bar>
-        </ComposedChart>
+          <Bar
+            dataKey="mean"
+            barSize={52}
+            isAnimationActive={false}
+            shape={(props: unknown) => {
+              const p = props as {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                payload: { strategy: string; mean: number; ciLo: number; ciHi: number };
+                background?: { y: number; height: number };
+              };
+              const { x, y, width, height, payload } = p;
+              const fill = STRATEGY_COLORS[payload.strategy] ?? '#8C8678';
+              const cx = x + width / 2;
+              const pxPerUnit = payload.mean > yMin && height > 0 ? height / (payload.mean - yMin) : 0;
+              const yHi = pxPerUnit > 0 ? y - (payload.ciHi - payload.mean) * pxPerUnit : y;
+              const yLo = pxPerUnit > 0 ? y + (payload.mean - payload.ciLo) * pxPerUnit : y;
+              const capW = 10;
+              return (
+                <g>
+                  <rect x={x} y={y} width={width} height={Math.max(0, height)} fill={fill} fillOpacity={0.85} />
+                  {pxPerUnit > 0 && payload.ciHi >= payload.ciLo && (
+                    <g stroke="#EAE5D9" strokeWidth={1.75}>
+                      <line x1={cx} y1={yHi} x2={cx} y2={yLo} />
+                      <line x1={cx - capW} y1={yHi} x2={cx + capW} y2={yHi} />
+                      <line x1={cx - capW} y1={yLo} x2={cx + capW} y2={yLo} />
+                    </g>
+                  )}
+                </g>
+              );
+            }}
+          />
+        </BarChart>
       </ResponsiveContainer>
     </div>
+  );
+}
+
+// ── Chart 6: Multi-Scenario Sweep with Real 95% CI Error Bars ────────────────
+export function SweepCIChart({
+  result,
+  selectedMetric,
+}: {
+  result: SweepResult;
+  selectedMetric: 'service_rate' | 'avg_wait';
+}) {
+  const CORE = ['B0', 'B1', 'B2', 'P'];
+  const chartData = result.cases.map((c) => {
+    const entry: Record<string, string | number | null> = { scenario: c.label };
+    CORE.forEach((s) => {
+      const d = c.strategies[s];
+      if (!d) return;
+      if (selectedMetric === 'service_rate') {
+        entry[s] = d.service_rate_mean !== null ? Number((d.service_rate_mean * 100).toFixed(2)) : null;
+        entry[`${s}_err`] =
+          d.service_rate_mean !== null && d.service_rate_ci_high !== null
+            ? Number(((d.service_rate_ci_high - d.service_rate_mean) * 100).toFixed(2))
+            : 0;
+      } else {
+        entry[s] = d.avg_wait_mean !== null ? Number(d.avg_wait_mean.toFixed(2)) : null;
+        entry[`${s}_err`] =
+          d.avg_wait_mean !== null && d.avg_wait_ci_high !== null
+            ? Number((d.avg_wait_ci_high - d.avg_wait_mean).toFixed(2))
+            : 0;
+      }
+    });
+    return entry;
+  });
+
+  return (
+    <ResponsiveContainer width="100%" height={360}>
+      <BarChart data={chartData} margin={{ top: 14, right: 20, left: 0, bottom: 56 }}>
+        <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+        <XAxis
+          dataKey="scenario"
+          stroke="rgba(234,229,217,0.16)"
+          tick={{ fill: '#B3AC9E', fontSize: 10 }}
+          angle={-24}
+          textAnchor="end"
+          interval={0}
+          height={68}
+        />
+        <YAxis
+          stroke="rgba(234,229,217,0.16)"
+          tick={{ fill: '#8C8678', fontSize: 11 }}
+          tickFormatter={(v) => (selectedMetric === 'service_rate' ? `${v}%` : `${v}m`)}
+          width={48}
+        />
+        <Tooltip
+          contentStyle={TOOLTIP_STYLE}
+          labelStyle={TOOLTIP_LABEL}
+          formatter={(v: unknown, name: unknown) => [
+            selectedMetric === 'service_rate'
+              ? `${Number(v ?? 0).toFixed(1)}%`
+              : `${Number(v ?? 0).toFixed(2)} min`,
+            STRATEGY_LABELS[String(name)] ?? String(name),
+          ]}
+        />
+        <Legend wrapperStyle={{ paddingTop: 12, fontSize: 12 }} formatter={(s) => STRATEGY_LABELS[s] ?? s} />
+        {CORE.map((s) => (
+          <Bar key={s} dataKey={s} fill={STRATEGY_COLORS[s]} radius={[1, 1, 0, 0]} isAnimationActive={false}>
+            <ErrorBar dataKey={`${s}_err`} width={4} strokeWidth={1.25} stroke="#EAE5D9" direction="y" zIndex={600} />
+          </Bar>
+        ))}
+      </BarChart>
+    </ResponsiveContainer>
   );
 }

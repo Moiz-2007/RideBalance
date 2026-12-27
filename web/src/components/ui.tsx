@@ -1,85 +1,107 @@
 import React from 'react';
 import { Info } from 'lucide-react';
 
-// ── KPI Card ──────────────────────────────────────────────────────────────────
-interface KpiCardProps {
-  label: string;
-  value: string | number | null;
-  unit?: string;
-  tooltip?: string;
-  accent?: boolean;
-  trend?: 'up' | 'down' | 'neutral';
-  trendGood?: boolean; // is "up" good?
-}
-
-export function KpiCard({ label, value, unit, tooltip, accent }: KpiCardProps) {
+// ── Section heading (editorial, no decorative eyebrow pill) ──────────────────
+export function SectionHeading({
+  children,
+  sub,
+  action,
+}: {
+  children: React.ReactNode;
+  sub?: string;
+  action?: React.ReactNode;
+}) {
   return (
-    <div className={`card p-4 flex flex-col gap-1 ${accent ? 'border-accent/40' : ''}`}>
-      <div className="flex items-center gap-1.5">
-        <span className="label">{label}</span>
-        {tooltip && (
-          <span className="group relative">
-            <Info size={12} className="text-text-muted cursor-help" />
-            <span className="absolute z-50 bottom-full left-0 mb-1 w-56 p-2 bg-surface-300 border border-border rounded text-xs text-text-secondary hidden group-hover:block shadow-lg">
-              {tooltip}
-            </span>
-          </span>
+    <div className="flex flex-wrap items-baseline justify-between gap-3 pb-3 border-b border-[var(--rb-line)] mb-4">
+      <div className="min-w-0">
+        <h2 className="text-[15px] font-medium tracking-[-0.01em] text-[#EAE5D9]">
+          {children}
+        </h2>
+        {sub && (
+          <p className="text-[13px] text-[#8C8678] mt-1 leading-snug max-w-2xl">
+            {sub}
+          </p>
         )}
       </div>
-      <div className="flex items-baseline gap-1.5">
-        <span className={`text-2xl font-bold font-mono ${accent ? 'text-accent' : 'text-text-primary'}`}>
-          {value === null || value === undefined ? '—' : value}
-        </span>
-        {unit && <span className="text-xs text-text-secondary">{unit}</span>}
-      </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
 
-// ── Section heading ───────────────────────────────────────────────────────────
-export function SectionHeading({ children, sub }: { children: React.ReactNode; sub?: string }) {
+// ── Editorial Page Title ──────────────────────────────────────────────────────
+export function PageHeader({
+  title,
+  summary,
+  meta,
+  action,
+}: {
+  title: string;
+  summary?: string;
+  meta?: React.ReactNode;
+  action?: React.ReactNode;
+}) {
   return (
-    <div className="mb-4">
-      <h2 className="text-base font-semibold text-text-primary">{children}</h2>
-      {sub && <p className="text-xs text-text-secondary mt-0.5">{sub}</p>}
-    </div>
+    <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[var(--rb-line)] mb-8">
+      <div className="min-w-0">
+        <h1 className="font-display text-[38px] md:text-[46px] leading-[1.02] text-[#EAE5D9]">
+          {title}
+        </h1>
+        {summary && (
+          <p className="text-[14px] text-[#B3AC9E] mt-2.5 max-w-[60ch] leading-relaxed">
+            {summary}
+          </p>
+        )}
+      </div>
+      {(meta || action) && (
+        <div className="flex flex-wrap items-center gap-4 shrink-0">
+          {meta && (
+            <div className="font-mono text-[12px] text-[#8C8678] tabular-nums">
+              {meta}
+            </div>
+          )}
+          {action}
+        </div>
+      )}
+    </header>
   );
 }
 
 // ── Loading spinner ───────────────────────────────────────────────────────────
-export function Spinner({ size = 20 }: { size?: number }) {
+export function Spinner({ size = 18 }: { size?: number }) {
   return (
     <svg
-      className="animate-spin text-accent"
+      className="animate-spin text-current shrink-0"
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
     >
-      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeOpacity="0.2" />
+      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2.5" strokeOpacity="0.2" />
       <path
         d="M12 2a10 10 0 0 1 10 10"
         stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
+        strokeWidth="2.5"
+        strokeLinecap="square"
       />
     </svg>
   );
 }
 
 // ── Empty state ───────────────────────────────────────────────────────────────
-export function EmptyState({ message, sub }: { message: string; sub?: string }) {
+export function EmptyState({
+  message,
+  sub,
+  action,
+}: {
+  message: string;
+  sub?: string;
+  action?: React.ReactNode;
+}) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 text-center">
-      <div className="w-12 h-12 rounded-full bg-surface-200 flex items-center justify-center mb-3">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-text-muted">
-          <circle cx="12" cy="12" r="10" />
-          <line x1="12" y1="8" x2="12" y2="12" />
-          <line x1="12" y1="16" x2="12.01" y2="16" />
-        </svg>
-      </div>
-      <p className="text-sm text-text-secondary font-medium">{message}</p>
-      {sub && <p className="text-xs text-text-muted mt-1 max-w-xs">{sub}</p>}
+    <div className="py-16 border-y border-[var(--rb-line)] flex flex-col items-start gap-3">
+      <p className="font-display text-[28px] text-[#EAE5D9] leading-tight">{message}</p>
+      {sub && <p className="text-[14px] text-[#8C8678] max-w-md leading-relaxed">{sub}</p>}
+      {action && <div className="mt-2">{action}</div>}
     </div>
   );
 }
@@ -87,72 +109,81 @@ export function EmptyState({ message, sub }: { message: string; sub?: string }) 
 // ── Error box ─────────────────────────────────────────────────────────────────
 export function ErrorBox({ message }: { message: string }) {
   return (
-    <div className="rounded border border-red-800/50 bg-red-950/30 px-4 py-3 text-sm text-red-400">
-      <strong>Error:</strong> {message}
+    <div className="border-l-2 border-[#C85A44] bg-[#C85A44]/10 px-4 py-3 text-[13px] text-[#EAE5D9]">
+      <span className="font-mono text-[#E28A78] mr-2">Error</span>
+      {message}
     </div>
   );
 }
 
-// ── Strategy badge ────────────────────────────────────────────────────────────
-const badgeCls: Record<string, string> = {
-  B0: 'badge badge-B0',
-  B1: 'badge badge-B1',
-  B2: 'badge badge-B2',
-  P: 'badge badge-P',
-};
-
-export function StrategyBadge({ key: k }: { key: string }) {
-  return <span className={badgeCls[k] ?? 'badge bg-surface-200 text-text-secondary'}>{k}</span>;
+// ── Strategy mark (quiet inline swatch + code, no pill box) ───────────────────
+export function StrategyMark({ code, label }: { code: string; label?: string }) {
+  const colors: Record<string, string> = {
+    B0: '#8C8678',
+    B1: '#C85A44',
+    B2: '#6E8CA8',
+    P: '#D69A36',
+  };
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      <span className="strategy-dot" style={{ backgroundColor: colors[code] ?? '#8C8678' }} />
+      <span className="font-mono text-[12px] font-medium text-[#EAE5D9]">{code}</span>
+      {label && <span className="text-[13px] text-[#B3AC9E]">{label}</span>}
+    </span>
+  );
 }
 
-// ── Stat row ──────────────────────────────────────────────────────────────────
-export function StatRow({
+// ── Inline Ledger Row ─────────────────────────────────────────────────────────
+export function LedgerRow({
   label,
   value,
+  sub,
   highlight,
+  tooltip,
 }: {
   label: string;
   value: string | number | null;
+  sub?: string;
   highlight?: boolean;
+  tooltip?: string;
 }) {
   return (
-    <div className={`flex justify-between items-center py-1.5 px-3 rounded text-sm ${highlight ? 'bg-accent/10' : ''}`}>
-      <span className="text-text-secondary">{label}</span>
-      <span className={`font-mono font-medium ${highlight ? 'text-accent' : 'text-text-primary'}`}>
-        {value === null || value === undefined ? '—' : value}
-      </span>
+    <div className="flex items-baseline justify-between gap-4 py-2.5 border-b border-[var(--rb-line)] last:border-b-0">
+      <div className="flex items-center gap-1.5 min-w-0">
+        <span className="text-[13px] text-[#B3AC9E]">{label}</span>
+        {tooltip && (
+          <span className="group relative inline-flex">
+            <Info size={13} className="text-[#8C8678] cursor-help" />
+            <span className="pointer-events-none absolute z-50 bottom-full left-0 mb-2 w-60 p-2.5 bg-[#252420] border border-[var(--rb-line-strong)] text-[12px] leading-snug text-[#EAE5D9] hidden group-hover:block shadow-xl">
+              {tooltip}
+            </span>
+          </span>
+        )}
+      </div>
+      <div className="flex items-baseline gap-1.5 shrink-0">
+        <span
+          className={`font-mono text-[14px] tabular-nums ${
+            highlight ? 'text-[#D69A36] font-medium' : 'text-[#EAE5D9]'
+          }`}
+        >
+          {value === null || value === undefined ? '—' : value}
+        </span>
+        {sub && <span className="font-mono text-[12px] text-[#8C8678]">{sub}</span>}
+      </div>
     </div>
   );
 }
 
-// ── Progress bar ──────────────────────────────────────────────────────────────
-export function ProgressBar({
-  value,
-  max = 1,
-  color = 'bg-accent',
-}: {
-  value: number;
-  max?: number;
-  color?: string;
-}) {
-  const pct = Math.min(100, Math.max(0, (value / max) * 100));
-  return (
-    <div className="h-1.5 bg-surface-300 rounded-full overflow-hidden">
-      <div className={`h-full ${color} transition-all duration-300`} style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
-
-// ── Note / callout ────────────────────────────────────────────────────────────
+// ── Note / quiet ruled margin note ────────────────────────────────────────────
 export function Note({ children }: { children: React.ReactNode }) {
   return (
-    <div className="text-xs text-text-muted bg-surface-200/50 rounded px-3 py-2 border-l-2 border-border">
+    <div className="text-[13px] text-[#B3AC9E] leading-relaxed pl-3.5 border-l border-[#D69A36]/60">
       {children}
     </div>
   );
 }
 
-// ── Tabs ──────────────────────────────────────────────────────────────────────
+// ── Underline Tabs ────────────────────────────────────────────────────────────
 interface TabsProps {
   tabs: { id: string; label: string }[];
   active: string;
@@ -161,20 +192,24 @@ interface TabsProps {
 
 export function Tabs({ tabs, active, onChange }: TabsProps) {
   return (
-    <div className="flex gap-1 border-b border-border mb-4">
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          onClick={() => onChange(t.id)}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors duration-150 -mb-px ${
-            active === t.id
-              ? 'border-accent text-accent'
-              : 'border-transparent text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          {t.label}
-        </button>
-      ))}
+    <div className="flex flex-wrap gap-6 border-b border-[var(--rb-line)]">
+      {tabs.map((t) => {
+        const isActive = active === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => onChange(t.id)}
+            className={`pb-3 text-[13px] border-b-2 transition-colors duration-150 -mb-px cursor-pointer ${
+              isActive
+                ? 'border-[#D69A36] text-[#EAE5D9] font-medium'
+                : 'border-transparent text-[#8C8678] hover:text-[#EAE5D9]'
+            }`}
+          >
+            {t.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -190,22 +225,24 @@ interface SelectProps {
 
 export function Select({ value, onChange, options, label, className = '' }: SelectProps) {
   return (
-    <div className={`flex flex-col gap-1 ${className}`}>
+    <label className={`flex flex-col gap-1.5 ${className}`}>
       {label && <span className="label">{label}</span>}
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="bg-surface-200 border border-border rounded px-3 py-1.5 text-sm text-text-primary focus:outline-none focus:border-accent"
+        className="rb-select w-full cursor-pointer"
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
+          <option key={o.value} value={o.value} className="bg-[#1E1D1A] text-[#EAE5D9]">
+            {o.label}
+          </option>
         ))}
       </select>
-    </div>
+    </label>
   );
 }
 
-// ── Range slider ──────────────────────────────────────────────────────────────
+// ── Range slider (generous gap so label and value never collide) ──────────────
 interface SliderProps {
   label: string;
   value: number;
@@ -214,14 +251,28 @@ interface SliderProps {
   step?: number;
   onChange: (v: number) => void;
   format?: (v: number) => string;
+  hint?: string;
+  className?: string;
 }
 
-export function Slider({ label, value, min, max, step = 1, onChange, format }: SliderProps) {
+export function Slider({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  onChange,
+  format,
+  hint,
+  className = '',
+}: SliderProps) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex justify-between">
-        <span className="label">{label}</span>
-        <span className="text-xs font-mono text-accent">{format ? format(value) : value}</span>
+    <div className={`flex flex-col gap-2 min-w-0 ${className}`}>
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="label truncate">{label}</span>
+        <span className="font-mono text-[12px] text-[#D69A36] tabular-nums whitespace-nowrap shrink-0">
+          {format ? format(value) : value}
+        </span>
       </div>
       <input
         type="range"
@@ -230,8 +281,9 @@ export function Slider({ label, value, min, max, step = 1, onChange, format }: S
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-accent h-1.5 rounded cursor-pointer"
+        className="rb-range"
       />
+      {hint && <span className="text-[12px] text-[#8C8678] leading-snug">{hint}</span>}
     </div>
   );
 }

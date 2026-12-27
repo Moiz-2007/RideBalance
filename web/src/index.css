@@ -1,79 +1,151 @@
 @import "tailwindcss";
 
 @theme {
-  --color-surface: #0f1117;
-  --color-surface-100: #161b25;
-  --color-surface-200: #1e2535;
-  --color-surface-300: #252e42;
+  --color-canvas: #141412;
+  --color-surface: #171715;
+  --color-surface-100: #1e1d1a;
+  --color-surface-200: #252420;
+  --color-surface-300: #2e2c27;
 
-  --color-accent: #10b981;
-  --color-accent-light: #34d399;
-  --color-accent-dark: #059669;
+  --color-accent: #d69a36;
+  --color-accent-light: #e2aa4a;
+  --color-accent-dark: #b37d24;
 
-  --color-border: #2a3347;
-  --color-border-light: #3a4560;
+  --color-cream: #eae5d9;
+  --color-stone: #b3ac9e;
+  --color-muted: #8c8678;
 
-  --color-text-primary: #e8ecf4;
-  --color-text-secondary: #8892a4;
-  --color-text-muted: #4d5a70;
+  --color-sage: #7fa682;
+  --color-terracotta: #c85a44;
+  --color-slate-blue: #6e8ca8;
+
+  --color-border: rgba(234, 229, 217, 0.11);
+  --color-border-strong: rgba(234, 229, 217, 0.24);
+
+  --color-text-primary: #eae5d9;
+  --color-text-secondary: #b3ac9e;
+  --color-text-muted: #8c8678;
+
+  --font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-sans: "Geist", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-html, body {
-  background-color: #0f1117;
-  color: #e8ecf4;
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  margin: 0;
-  padding: 0;
-  height: 100%;
+:root {
+  --rb-canvas: #141412;
+  --rb-bg: #171715;
+  --rb-surface: #1e1d1a;
+  --rb-raised: #252420;
+  --rb-ink: #eae5d9;
+  --rb-ink-2: #b3ac9e;
+  --rb-ink-3: #8c8678;
+  --rb-line: rgba(234, 229, 217, 0.11);
+  --rb-line-strong: rgba(234, 229, 217, 0.24);
+  --rb-saffron: #d69a36;
+  --rb-saffron-soft: rgba(214, 154, 54, 0.12);
+  --rb-sage: #7fa682;
+  --rb-terra: #c85a44;
+  --rb-slate: #6e8ca8;
+  --rb-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-* {
+*, *::before, *::after {
   box-sizing: border-box;
 }
 
-/* Custom Scrollbars */
+html, body {
+  background-color: var(--rb-bg);
+  color: var(--rb-ink);
+  font-family: var(--font-sans);
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+}
+
+/* Tabular figures everywhere data lives */
+.font-mono,
+table,
+td,
+th,
+.recharts-cartesian-axis-tick-value,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Intentional display font */
+.font-display {
+  font-family: var(--font-display);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+/* Quiet custom scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #0f1117;
+  background: var(--rb-canvas);
 }
 ::-webkit-scrollbar-thumb {
-  background: #2a3347;
-  border-radius: 3px;
+  background: rgba(234, 229, 217, 0.18);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a4560;
+  background: var(--rb-saffron);
 }
 
-/* Utility UI Classes */
-.card {
-  background-color: #161b25;
-  border: 1px solid #2a3347;
-  border-radius: 0.5rem;
+:focus-visible {
+  outline: 1px solid var(--rb-saffron);
+  outline-offset: 2px;
 }
 
-.card-sm {
-  background-color: #161b25;
-  border: 1px solid #2a3347;
-  border-radius: 0.25rem;
+/* Subtle single-curve page entrance */
+@keyframes rbFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
+.rb-enter {
+  animation: rbFadeUp 280ms var(--rb-ease) both;
+}
+
+/* Architectural buttons */
 .btn-primary {
-  background-color: #10b981;
-  color: #ffffff;
+  background-color: var(--rb-ink);
+  color: var(--rb-bg);
+  font-family: var(--font-mono);
+  font-size: 12px;
   font-weight: 500;
-  padding: 0.5rem 1rem;
-  border-radius: 0.375rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.56rem 1.05rem;
+  border-radius: 2px;
+  border: 1px solid var(--rb-ink);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
-  transition: background-color 0.15s ease;
+  transition: background-color 160ms var(--rb-ease), border-color 160ms var(--rb-ease), color 160ms var(--rb-ease), transform 120ms var(--rb-ease);
   cursor: pointer;
+  white-space: nowrap;
 }
-.btn-primary:hover {
-  background-color: #059669;
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--rb-saffron);
+  border-color: var(--rb-saffron);
+  color: var(--rb-canvas);
+}
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
 }
 .btn-primary:disabled {
   opacity: 0.5;
@@ -81,106 +153,198 @@ html, body {
 }
 
 .btn-secondary {
-  background-color: #1e2535;
-  color: #e8ecf4;
-  border: 1px solid #2a3347;
-  font-weight: 500;
-  padding: 0.5rem 0.875rem;
-  border-radius: 0.375rem;
+  background-color: transparent;
+  color: var(--rb-ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  padding: 0.52rem 0.9rem;
+  border-radius: 2px;
+  border: 1px solid var(--rb-line-strong);
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  transition: background-color 0.15s ease;
+  justify-content: center;
+  gap: 0.45rem;
+  transition: background-color 150ms var(--rb-ease), border-color 150ms var(--rb-ease), color 150ms var(--rb-ease);
   cursor: pointer;
+  white-space: nowrap;
 }
-.btn-secondary:hover {
-  background-color: #252e42;
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--rb-raised);
+  border-color: var(--rb-ink-2);
+}
+.btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .btn-ghost {
-  color: #8892a4;
-  padding: 0.375rem 0.75rem;
-  border-radius: 0.25rem;
+  color: var(--rb-ink-2);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  padding: 0.3rem 0;
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  transition: all 0.15s ease;
+  gap: 0.35rem;
+  border-bottom: 1px solid transparent;
+  transition: color 150ms var(--rb-ease), border-color 150ms var(--rb-ease);
   cursor: pointer;
 }
 .btn-ghost:hover {
-  background-color: #1e2535;
-  color: #e8ecf4;
+  color: var(--rb-saffron);
+  border-bottom-color: var(--rb-saffron);
 }
 
+/* Form controls */
+.rb-input,
+.rb-select {
+  background-color: var(--rb-surface);
+  border: 1px solid var(--rb-line-strong);
+  border-radius: 2px;
+  color: var(--rb-ink);
+  font-size: 13px;
+  padding: 0.48rem 0.7rem;
+  transition: border-color 150ms var(--rb-ease), background-color 150ms var(--rb-ease);
+}
+.rb-input:hover,
+.rb-select:hover {
+  border-color: rgba(234, 229, 217, 0.38);
+}
+.rb-input:focus,
+.rb-select:focus {
+  outline: none;
+  border-color: var(--rb-saffron);
+}
+
+/* Custom hairline range slider */
+input[type="range"].rb-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 2px;
+  background: rgba(234, 229, 217, 0.22);
+  border-radius: 0;
+  cursor: pointer;
+}
+input[type="range"].rb-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  background: var(--rb-saffron);
+  border: 2px solid var(--rb-bg);
+  border-radius: 1px;
+  cursor: pointer;
+  transition: transform 120ms var(--rb-ease);
+}
+input[type="range"].rb-range::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+input[type="range"].rb-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--rb-saffron);
+  border: 2px solid var(--rb-bg);
+  border-radius: 1px;
+  cursor: pointer;
+}
+
+/* Structural hairline panel */
+.rb-panel {
+  background-color: var(--rb-surface);
+  border: 1px solid var(--rb-line);
+}
+
+.rb-rule {
+  border-color: var(--rb-line);
+}
+
+/* Quiet field label (sentence case, readable) */
 .label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #8892a4;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.125rem 0.5rem;
-  border-radius: 0.25rem;
-  font-size: 0.75rem;
+  font-family: var(--font-sans);
+  font-size: 12px;
   font-weight: 500;
+  color: var(--rb-ink-2);
 }
-.badge-B0 { background-color: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid rgba(100, 116, 139, 0.4); }
-.badge-B1 { background-color: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
-.badge-B2 { background-color: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
-.badge-P  { background-color: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
 
-/* Leaflet & Recharts */
-.recharts-cartesian-axis-tick-value { fill: #8892a4 !important; font-size: 11px; }
-.recharts-legend-item-text { color: #8892a4 !important; font-size: 12px; }
-.leaflet-container { background: #0f1117; font-family: inherit; }
+/* Recharts theme alignment */
+.recharts-cartesian-axis-tick-value {
+  fill: #8c8678 !important;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.recharts-legend-item-text {
+  color: #b3ac9e !important;
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+.recharts-default-tooltip {
+  background-color: #1e1d1a !important;
+  border: 1px solid rgba(234, 229, 217, 0.22) !important;
+  border-radius: 2px !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45) !important;
+}
 
-/* Leaflet Dark Theme Overrides */
+/* Leaflet warm-charcoal cartographic integration */
+.leaflet-container {
+  background: #141412 !important;
+  font-family: var(--font-sans) !important;
+}
 .leaflet-tooltip.zone-tooltip-transparent {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  color: #fff !important;
+  color: #eae5d9 !important;
   padding: 0 !important;
 }
 .leaflet-tooltip.zone-tooltip-transparent::before {
   display: none !important;
 }
-
-.leaflet-popup-content-wrapper {
-  background-color: #161b25 !important;
-  color: #e8ecf4 !important;
-  border: 1px solid #2a3347 !important;
-  border-radius: 6px !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5) !important;
-}
-.leaflet-popup-tip {
-  background-color: #161b25 !important;
-}
-.leaflet-popup-close-button {
-  color: #8892a4 !important;
-}
-.leaflet-popup-close-button:hover {
-  color: #ffffff !important;
-}
-
 .leaflet-bar {
-  border: 1px solid #2a3347 !important;
+  border: 1px solid rgba(234, 229, 217, 0.2) !important;
+  border-radius: 2px !important;
   box-shadow: none !important;
 }
 .leaflet-bar a {
-  background-color: #161b25 !important;
-  color: #e8ecf4 !important;
-  border-bottom: 1px solid #2a3347 !important;
+  background-color: #1e1d1a !important;
+  color: #eae5d9 !important;
+  border-bottom: 1px solid rgba(234, 229, 217, 0.14) !important;
+  width: 30px !important;
+  height: 30px !important;
+  line-height: 30px !important;
+  font-family: var(--font-mono) !important;
+}
+.leaflet-bar a:last-child {
+  border-bottom: none !important;
 }
 .leaflet-bar a:hover {
-  background-color: #1e2535 !important;
-  color: #10b981 !important;
+  background-color: #252420 !important;
+  color: #d69a36 !important;
 }
 .leaflet-bar a.leaflet-disabled {
-  background-color: #0f1117 !important;
-  color: #4d5a70 !important;
+  background-color: #171715 !important;
+  color: #6b665c !important;
+}
+.leaflet-control-zoom {
+  margin: 12px !important;
+}
+
+/* Quiet strategy dot / rule indicators */
+.strategy-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  flex-shrink: 0;
+}
+
+/* Motion safety */
+@media (prefers-reduced-motion: reduce) {
+  .rb-enter {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
 }
