@@ -1,16 +1,16 @@
-import React from 'react';
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-} from 'recharts';
-import { Activity, AlertTriangle, Clock, MapPin, Navigation, TrendingUp, ChevronRight } from 'lucide-react';
-import { KpiCard, EmptyState, Spinner, Note, SectionHeading } from '../components/ui';
+import React, { useState } from 'react';
+import { ArrowUpRight } from 'lucide-react';
+import LeafletCityMap from '../components/LeafletCityMap';
+import { LedgerRow, Spinner, StrategyMark } from '../components/ui';
 import type { SimulationResult } from '../types';
-import { STRATEGY_COLORS, STRATEGY_LABELS } from '../types';
+import { STRATEGY_COLORS, STRATEGY_SHORT, MODEL_ASSUMPTIONS } from '../types';
 
 interface OverviewProps {
   result: SimulationResult | null;
   loading: boolean;
   onNavigate: (page: string) => void;
+  onRunSimulation: () => void;
+  scenarioLabel: string;
 }
 
 function fmt(v: number | null | undefined, decimals = 0): string {
@@ -18,219 +18,300 @@ function fmt(v: number | null | undefined, decimals = 0): string {
   return v.toLocaleString('en-IN', { maximumFractionDigits: decimals });
 }
 
-export default function Overview({ result, loading, onNavigate }: OverviewProps) {
-  if (loading) {
+export default function Overview({
+  result,
+  loading,
+  onNavigate,
+  onRunSimulation,
+  scenarioLabel,
+}: OverviewProps) {
+  const [windowIndex, setWindowIndex] = useState(0);
+
+  if (loading && !result) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 gap-3">
-        <Spinner size={32} />
-        <span className="text-text-secondary text-sm">Simulation in progress…</span>
-        <p className="text-xs text-text-muted">This may take a few seconds.</p>
+      <div className="py-28 flex flex-col items-start gap-4">
+        <div className="flex items-center gap-3 text-[#D69A36]">
+          <Spinner size={20} />
+          <span className="font-mono text-[13px]">Running initial simulation</span>
+        </div>
+        <p className="font-display text-[36px] text-[#EAE5D9] leading-tight">
+          Evaluating demand and fleet allocations across four strategies.
+        </p>
       </div>
     );
   }
 
   if (!result) {
     return (
-      <div className="flex flex-col gap-8">
-        {/* Hero / intro */}
-        <div className="card p-8 flex flex-col gap-3 items-start border-accent/20">
-          <div className="flex items-center gap-3 mb-1">
-            <div className="w-10 h-10 rounded-lg bg-accent/15 flex items-center justify-center">
-              <Activity size={20} className="text-accent" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-text-primary">RideBalance</h1>
-              <p className="text-xs text-text-secondary">Risk-aware fleet repositioning simulation</p>
-            </div>
-          </div>
-          <p className="text-sm text-text-secondary max-w-2xl">
-            RideBalance is a simulation-based decision-support system studying how a limited ride-hailing fleet can be
-            repositioned when demand is uncertain. It compares four strategies —{' '}
-            <span className="text-slate-400 font-medium">B0 Stay Put</span>,{' '}
-            <span className="text-amber-400 font-medium">B1 Demand-Only Heatmap</span>,{' '}
-            <span className="text-blue-400 font-medium">B2 Cost-Aware Heatmap</span>, and{' '}
-            <span className="text-accent font-medium">P RideBalance</span> — on a synthetic city grid.
+      <section className="py-16 grid grid-cols-1 lg:grid-cols-12 gap-12 items-end border-b border-[var(--rb-line)]">
+        <div className="lg:col-span-7">
+          <h1 className="font-display text-[52px] md:text-[68px] leading-[0.98] text-[#EAE5D9]">
+            Where demand outruns the fleet.
+          </h1>
+          <p className="text-[15px] text-[#B3AC9E] mt-5 max-w-[54ch] leading-relaxed">
+            RideBalance models a synthetic city grid minute by minute to test whether
+            risk-aware driver repositioning reduces shortages without excessive empty travel.
           </p>
-          <Note>
-            This uses entirely <strong>synthetic data</strong>. No real Ola/Uber fleet data is connected.
-            The simulation runs locally in your browser via the Python engine.
-          </Note>
-          <p className="text-xs text-text-muted mt-2">
-            Click <strong className="text-accent">Run Simulation</strong> in the header to start.
+          <div className="mt-8 flex flex-wrap items-center gap-4">
+            <button onClick={onRunSimulation} className="btn-primary">
+              Run Simulation
+              <ArrowUpRight size={14} />
+            </button>
+            <button onClick={() => onNavigate('simulation')} className="btn-ghost">
+              Configure scenario first
+            </button>
+          </div>
+        </div>
+        <div className="lg:col-span-5 text-[13px] text-[#8C8678] border-t lg:border-t-0 lg:border-l border-[var(--rb-line)] pt-6 lg:pt-0 lg:pl-8 space-y-2">
+          <p className="text-[#EAE5D9] font-medium">Synthetic simulation prototype</p>
+          <p>
+            No live Ola or Uber data is connected. Every demand surge, zone coordinate,
+            and cost parameter is generated locally by the Python simulation engine.
           </p>
         </div>
-      </div>
+      </section>
     );
   }
 
-  // Pick the RideBalance (P) result as primary for KPIs, or fall back to first strategy
   const primaryKey = result.strategies['P'] ? 'P' : Object.keys(result.strategies)[0];
   const primary = result.strategies[primaryKey];
   const m = primary.metrics;
+  const decisions = primary.decisions ?? [];
+  const safeWindow = Math.min(windowIndex, Math.max(0, decisions.length - 1));
+  const currentDec = decisions[safeWindow] ?? null;
 
-  // Build comparison chart data
   const strategies = Object.keys(result.strategies);
 
-  const getVal = (s: string, metric: string): number => {
+  const getVal = (s: string, metric: string): number | null => {
     if (result.mode === 'batch' && result.summary) {
-      const row = result.summary.find(r => r.strategy === s && r.metric === metric);
-      return row?.mean ?? (result.strategies[s].metrics[metric] as number) ?? 0;
+      const row = result.summary.find((r) => r.strategy === s && r.metric === metric);
+      if (row && row.mean !== null) return row.mean;
     }
-    return (result.strategies[s].metrics[metric] as number) ?? 0;
+    return (result.strategies[s]?.metrics[metric] as number) ?? null;
   };
 
-  const comparisonData = [
-    {
-      metric: 'Service Rate (%)',
-      ...Object.fromEntries(strategies.map(s => [s, (getVal(s, 'service_rate') * 100)])),
-    },
-    {
-      metric: 'Avg Wait (min)',
-      ...Object.fromEntries(strategies.map(s => [s, getVal(s, 'avg_wait_min')])),
-    },
-    {
-      metric: 'Empty km (÷10)',
-      ...Object.fromEntries(strategies.map(s => [s, getVal(s, 'empty_km_total') / 10])),
-    },
-  ];
+  // Top shortage zones in current window
+  const shortageZones = currentDec
+    ? currentDec.risk
+        .map((r, idx) => ({
+          idx,
+          id: result.city.ids[idx],
+          role: result.city.role_of[idx],
+          risk: r ?? 0,
+          forecast: currentDec.forecast[idx] ?? 0,
+          eff: currentDec.eff_supply[idx] ?? 0,
+        }))
+        .sort((a, b) => b.risk - a.risk)
+        .slice(0, 3)
+    : [];
+
+  // Top accepted repositioning moves in current window
+  const topMoves = currentDec
+    ? currentDec.moves.filter((mv) => mv.accepted).slice(0, 4)
+    : [];
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* KPI cards */}
-      <div>
-        <SectionHeading sub={`RideBalance (P) strategy results · Seed ${result.seed} · ${result.city.n_zones} zones (${result.city.rows}×${result.city.cols} grid) · ${result.strategies[primaryKey].metrics.requests_generated} total requests`}>
-          Simulation Summary
-        </SectionHeading>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <KpiCard
-            label="Service Rate"
-            value={m.service_rate !== null ? (m.service_rate * 100).toFixed(1) + '%' : '—'}
-            tooltip="Fraction of generated ride requests that were matched to a driver within the wait limit."
-            accent
+    <div className="rb-enter flex flex-col gap-12">
+      {/* ── Above the Fold: Dominant Map (7 cols) + Editorial Summary (5 cols) ── */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+        {/* Dominant Visual Centerpiece */}
+        <div className="lg:col-span-7 xl:col-span-8 min-w-0">
+          <LeafletCityMap
+            city={result.city}
+            decisions={decisions}
+            strategy={primaryKey}
+            windowIndex={safeWindow}
+            onWindowChange={setWindowIndex}
+            compact
+            defaultMode="risk"
           />
-          <KpiCard
-            label="Requests Served"
-            value={fmt(m.requests_served)}
-            unit={`/ ${fmt(m.requests_generated)}`}
-            tooltip="Number of requests successfully matched to a driver. Denominator is all generated requests."
-          />
-          <KpiCard
-            label="Unserved"
-            value={fmt(m.requests_unserved)}
-            tooltip="Requests that timed out (waited > 8 min) or were still queued at simulation end. Lower is better."
-          />
-          <KpiCard
-            label="Avg Wait"
-            value={m.avg_wait_min !== null ? m.avg_wait_min.toFixed(2) : '—'}
-            unit="min"
-            tooltip="Mean passenger waiting time from request arrival to driver pickup, for served requests only."
-          />
-          <KpiCard
-            label="Empty km"
-            value={fmt(m.empty_km_total)}
-            unit="km"
-            tooltip="Total kilometres driven without a passenger — pickup travel plus repositioning travel. Lower is better."
-          />
-          <KpiCard
-            label="Reloc. Cost"
-            value={m.relocation_cost_est !== null ? '₹' + fmt(m.relocation_cost_est) : '—'}
-            tooltip={`Estimated repositioning cost at ₹8/empty km. This is a model assumption, not a real tariff.`}
-          />
+
+          <div className="flex flex-wrap items-center justify-between gap-4 mt-3 pt-3 border-t border-[var(--rb-line)]">
+            <div className="font-mono text-[11px] text-[#8C8678]">
+              Window {safeWindow} of {Math.max(0, decisions.length - 1)} · {primaryKey} RideBalance recommendations
+            </div>
+            <button
+              onClick={() => onNavigate('city')}
+              className="btn-ghost text-[12px]"
+            >
+              Open full spatial explorer
+              <ArrowUpRight size={13} />
+            </button>
+          </div>
         </div>
-      </div>
 
-      {/* Strategy comparison chart */}
-      <div className="card p-4">
-        <SectionHeading sub="Normalised for display — actual values on Strategy Comparison page">
-          Strategy Comparison Overview
-        </SectionHeading>
-        <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={comparisonData} margin={{ top: 8, right: 24, left: 16, bottom: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#2a3347" />
-            <XAxis dataKey="metric" tick={{ fill: '#8892a4', fontSize: 11 }} />
-            <YAxis tick={{ fill: '#8892a4', fontSize: 11 }} />
-            <Tooltip
-              contentStyle={{ backgroundColor: '#161b25', border: '1px solid #2a3347', borderRadius: 6 }}
-              labelStyle={{ color: '#e8ecf4', fontSize: 12 }}
-              itemStyle={{ fontSize: 11 }}
-              formatter={(v: any, name: any) => [Number(v ?? 0).toFixed(2), STRATEGY_LABELS[name as string] ?? name]}
-            />
-            <Legend formatter={s => STRATEGY_LABELS[s] ?? s} />
-            {strategies.map(s => (
-              <Bar key={s} dataKey={s} fill={STRATEGY_COLORS[s]} radius={[2, 2, 0, 0]} />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
-        <button
-          onClick={() => onNavigate('strategy')}
-          className="btn-ghost mt-2 text-accent cursor-pointer"
-        >
-          View full strategy comparison <ChevronRight size={14} />
-        </button>
-      </div>
+        {/* Editorial Brief & Outcomes Ledger */}
+        <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-7 min-w-0">
+          <div>
+            <h1 className="font-display text-[42px] xl:text-[48px] leading-[1.0] text-[#EAE5D9]">
+              Where demand outruns the fleet.
+            </h1>
+            <p className="text-[14px] text-[#B3AC9E] mt-3 leading-relaxed">
+              Synthetic {result.city.rows}×{result.city.cols} city under{' '}
+              <span className="text-[#EAE5D9]">{scenarioLabel}</span>.
+              Showing {result.mode === 'batch' ? `${result.n_runs}-run mean` : `seed ${result.seed}`} outcomes.
+            </p>
+          </div>
 
-      {/* Demand vs supply summary */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="card p-4">
-          <SectionHeading>Demand vs Supply</SectionHeading>
-          <div className="flex flex-col gap-1.5 text-sm">
-            <div className="flex justify-between">
-              <span className="text-text-secondary">Total requests generated</span>
-              <span className="font-mono text-text-primary">{fmt(m.requests_generated)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-text-secondary">Served</span>
-              <span className="font-mono text-emerald-400">{fmt(m.requests_served)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-text-secondary">Unserved (timed out)</span>
-              <span className="font-mono text-amber-400">{fmt(m.unserved_abandoned)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-text-secondary">Still in queue at end</span>
-              <span className="font-mono text-red-400">{fmt(m.unserved_waiting_at_end)}</span>
-            </div>
-            <div className="flex justify-between mt-2 pt-2 border-t border-border">
-              <span className="text-text-secondary">City Zones</span>
-              <span className="font-mono text-text-primary">
-                {result.city.n_zones} zones ({result.city.rows}×{result.city.cols} grid)
+          {/* One dominant focal outcome + hairline ledger */}
+          <div className="pt-5 border-t border-[var(--rb-line-strong)]">
+            <div className="flex items-baseline justify-between gap-4 mb-4">
+              <span className="text-[13px] text-[#B3AC9E]">RideBalance service rate</span>
+              <span className="font-display text-[56px] leading-none text-[#D69A36] tabular-nums">
+                {m.service_rate !== null ? `${(m.service_rate * 100).toFixed(1)}%` : '—'}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-text-secondary">Repositioning moves</span>
-              <span className="font-mono text-text-primary">{fmt(m.moves_made)}</span>
+
+            <div className="border-t border-[var(--rb-line)]">
+              <LedgerRow
+                label="Served / generated"
+                value={fmt(m.requests_served)}
+                sub={`/ ${fmt(m.requests_generated)}`}
+              />
+              <LedgerRow
+                label="Unserved requests"
+                value={fmt(m.requests_unserved)}
+                sub={`${fmt(m.unserved_abandoned)} timed out`}
+              />
+              <LedgerRow
+                label="Average wait (served)"
+                value={m.avg_wait_min !== null ? m.avg_wait_min.toFixed(2) : '—'}
+                sub="min"
+              />
+              <LedgerRow
+                label="Empty travel distance"
+                value={fmt(m.empty_km_total)}
+                sub={`km (${fmt(m.moves_made)} moves)`}
+              />
+              <LedgerRow
+                label="Est. relocation cost"
+                value={`₹${fmt(m.relocation_cost_est)}`}
+                sub={`₹${MODEL_ASSUMPTIONS.relocCostPerKm}/km assumed`}
+                tooltip="Model assumption used in the net-benefit score, not a commercial tariff."
+              />
             </div>
           </div>
+
+          {/* Current Window Operational Snapshot */}
+          {shortageZones.length > 0 && (
+            <div className="pt-1">
+              <div className="flex items-baseline justify-between pb-2 border-b border-[var(--rb-line)] mb-2">
+                <span className="text-[12px] font-medium text-[#EAE5D9]">
+                  Highest shortage risk (W{safeWindow})
+                </span>
+                <span className="font-mono text-[11px] text-[#8C8678]">P(demand &gt; supply)</span>
+              </div>
+              <div className="space-y-1.5">
+                {shortageZones.map((z) => (
+                  <div key={z.id} className="flex items-baseline justify-between text-[13px] font-mono">
+                    <span className="text-[#EAE5D9]">
+                      {z.id}{' '}
+                      <span className="font-sans text-[12px] text-[#8C8678] capitalize">{z.role}</span>
+                    </span>
+                    <span className={z.risk >= 0.6 ? 'text-[#D97B68]' : z.risk >= 0.3 ? 'text-[#D69A36]' : 'text-[#7FA682]'}>
+                      {(z.risk * 100).toFixed(0)}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Recommended Repositioning Moves */}
+          <div className="pt-1">
+            <div className="flex items-baseline justify-between pb-2 border-b border-[var(--rb-line)] mb-2">
+              <span className="text-[12px] font-medium text-[#EAE5D9]">
+                Recommended moves (W{safeWindow})
+              </span>
+              <span className="font-mono text-[11px] text-[#8C8678]">
+                {currentDec ? currentDec.moves.filter((mv) => mv.accepted).length : 0} accepted
+              </span>
+            </div>
+            {topMoves.length > 0 ? (
+              <div className="space-y-1.5 font-mono text-[12px]">
+                {topMoves.map((mv, i) => (
+                  <div key={i} className="flex items-baseline justify-between text-[#B3AC9E]">
+                    <span>
+                      {mv.src_id} → <span className="text-[#EAE5D9]">{mv.dst_id}</span>
+                    </span>
+                    <span className="text-[#8C8678]">
+                      {mv.dist_km.toFixed(1)} km
+                      {mv.net_benefit !== null ? ` · +₹${mv.net_benefit.toFixed(0)}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[13px] text-[#8C8678]">
+                No positive net-benefit moves dispatched in this window.
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Below the Fold: 4-Strategy Horizontal Comparison Strip ── */}
+      <section className="pt-8 border-t border-[var(--rb-line)]">
+        <div className="flex flex-wrap items-baseline justify-between gap-4 mb-6">
+          <div>
+            <h2 className="text-[15px] font-medium text-[#EAE5D9]">
+              Matched comparison across strategies
+            </h2>
+            <p className="text-[13px] text-[#8C8678] mt-1">
+              Every strategy evaluates the exact same demand realization, initial fleet, and driver acceptance draws.
+            </p>
+          </div>
+          <button onClick={() => onNavigate('comparison')} className="btn-ghost text-[13px]">
+            Inspect trade-offs
+            <ArrowUpRight size={14} />
+          </button>
         </div>
 
-        {/* Config summary */}
-        <div className="card p-4">
-          <SectionHeading>Run Configuration</SectionHeading>
-          <div className="flex flex-col gap-1.5 text-sm">
-            {[
-              ['Seed', result.seed],
-              ['Zones', result.city.n_zones],
-              ['Grid', `${result.city.rows}×${result.city.cols}`],
-              ['n_runs', result.n_runs],
-              ['Mode', result.mode === 'batch' ? 'Batch (statistical)' : 'Single run'],
-              ['Strategies compared', Object.keys(result.strategies).join(', ')],
-            ].map(([k, v]) => (
-              <div key={k as string} className="flex justify-between">
-                <span className="text-text-secondary">{k}</span>
-                <span className="font-mono text-text-primary">{String(v)}</span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-y border-[var(--rb-line)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--rb-line)]">
+          {strategies.map((s) => {
+            const sr = getVal(s, 'service_rate');
+            const wait = getVal(s, 'avg_wait_min');
+            const km = getVal(s, 'empty_km_total');
+            const moves = getVal(s, 'moves_made');
+            const isFocal = s === 'P';
+
+            return (
+              <div
+                key={s}
+                className={`py-6 sm:px-6 first:sm:pl-0 last:sm:pr-0 flex flex-col gap-3 ${
+                  isFocal ? 'bg-[#D69A36]/[0.04] sm:px-6' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <StrategyMark code={s} label={STRATEGY_SHORT[s] ?? s} />
+                </div>
+
+                <div
+                  className="font-mono text-[30px] leading-none tabular-nums"
+                  style={{ color: isFocal ? STRATEGY_COLORS.P : '#EAE5D9' }}
+                >
+                  {sr !== null ? `${(sr * 100).toFixed(1)}%` : '—'}
+                </div>
+
+                <div className="font-mono text-[12px] text-[#8C8678] space-y-1 pt-2 border-t border-[var(--rb-line)]">
+                  <div className="flex justify-between">
+                    <span>Avg wait</span>
+                    <span className="text-[#B3AC9E]">{wait !== null ? `${wait.toFixed(2)} min` : '—'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Empty travel</span>
+                    <span className="text-[#B3AC9E]">{km !== null ? `${fmt(km)} km` : '—'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Moves</span>
+                    <span className="text-[#B3AC9E]">{moves !== null ? fmt(moves) : '—'}</span>
+                  </div>
+                </div>
               </div>
-            ))}
-          </div>
-          <div className="mt-3 flex gap-2 flex-wrap">
-            <button onClick={() => onNavigate('city')} className="btn-ghost text-xs text-accent cursor-pointer">
-              Zone map <ChevronRight size={12} />
-            </button>
-            <button onClick={() => onNavigate('results')} className="btn-ghost text-xs text-accent cursor-pointer">
-              Full analysis <ChevronRight size={12} />
-            </button>
-          </div>
+            );
+          })}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

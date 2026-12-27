@@ -1,142 +1,126 @@
 import React from 'react';
-import { SectionHeading, Note } from '../components/ui';
+import { MODEL_ASSUMPTIONS } from '../types';
 
 export default function Methodology() {
   return (
-    <div className="flex flex-col gap-6 max-w-3xl">
-      <SectionHeading sub="How the RideBalance simulation works — source of truth is the Python code in ridebalance/.">
-        Method &amp; Assumptions
-      </SectionHeading>
-
-      <div className="card p-5">
-        <h3 className="font-semibold text-text-primary mb-2">1. Synthetic City &amp; Zones</h3>
-        <div className="text-sm text-text-secondary flex flex-col gap-2">
-          <p>The city is an abstract grid — not a real place. With 16 zones, it forms a 4×4 grid (Z00–Z15). Zone layout is computed by <code className="bg-surface-200 px-1 rounded text-xs text-accent">ridebalance/city.py</code>.</p>
-          <p><strong className="text-text-primary">Zone roles</strong> are assigned deterministically from the grid centre outward:</p>
-          <ul className="list-disc pl-5 flex flex-col gap-1 text-xs">
-            <li><strong className="text-blue-400">Business</strong> (1 or 2 zones) — city centre; base demand weight 1.4×</li>
-            <li><strong className="text-amber-400">Station</strong> (1 zone) — transport hub near centre; weight 1.3×</li>
-            <li><strong className="text-purple-400">School</strong> (1 zone) — far from centre; weight 0.9×</li>
-            <li><strong className="text-red-400">Stadium</strong> (1 zone) — far from school; weight 0.7×</li>
-            <li><strong className="text-slate-400">Residential</strong> — remaining zones; weight 1.0×</li>
+    <div className="max-w-3xl flex flex-col gap-10">
+      <section className="pb-8 border-b border-[var(--rb-line)]">
+        <h2 className="font-display text-[32px] leading-tight text-[#EAE5D9] mb-3">
+          1. Synthetic city &amp; zones
+        </h2>
+        <div className="text-[14px] text-[#B3AC9E] space-y-3 leading-relaxed">
+          <p>
+            The city is a synthetic grid (not real geography). At 16 zones, it forms a 4×4 grid
+            (<span className="font-mono text-[#EAE5D9]">Z00–Z15</span>) constructed by{' '}
+            <span className="font-mono text-[#D69A36]">ridebalance/city.py</span>.
+          </p>
+          <p>Zone roles are assigned deterministically outward from the centre:</p>
+          <ul className="space-y-1.5 text-[13px] list-disc pl-5">
+            <li><span className="text-[#EAE5D9] font-medium">Business</span> (1–2 central zones) — base demand weight <span className="font-mono">1.4×</span></li>
+            <li><span className="text-[#EAE5D9] font-medium">Station</span> (1 hub near centre) — weight <span className="font-mono">1.3×</span></li>
+            <li><span className="text-[#EAE5D9] font-medium">School</span> (1 peripheral zone) — weight <span className="font-mono">0.9×</span></li>
+            <li><span className="text-[#EAE5D9] font-medium">Stadium</span> (1 zone far from school) — weight <span className="font-mono">0.7×</span></li>
+            <li><span className="text-[#EAE5D9] font-medium">Residential</span> (remaining zones) — weight <span className="font-mono">1.0×</span></li>
           </ul>
-          <p>Base weights are normalised to mean 1, so <code className="bg-surface-200 px-1 rounded text-xs text-accent">demand_intensity</code> is the average requests per zone per minute.</p>
+          <p>Weights are normalized to mean 1 so base intensity equals average requests per zone per minute.</p>
         </div>
-      </div>
+      </section>
 
-      <div className="card p-5">
-        <h3 className="font-semibold text-text-primary mb-2">2. Demand Generation</h3>
-        <div className="text-sm text-text-secondary flex flex-col gap-2">
-          <p>Demand is synthetic (Poisson). For each minute <em>t</em> and zone <em>z</em>:</p>
-          <pre className="bg-surface-200 rounded p-3 text-xs text-accent overflow-x-auto">
-{`rate[t,z] = demand_intensity × base_weight[z] × scenario_multiplier[t,z]
-shock[w,z] ~ LogNormal(mean=1, sigma=demand_shock_sigma)
-requests[t,z] ~ Poisson(rate[t,z] × shock[window_of_t, z])`}
+      <section className="pb-8 border-b border-[var(--rb-line)]">
+        <h2 className="font-display text-[32px] leading-tight text-[#EAE5D9] mb-3">
+          2. Demand generation
+        </h2>
+        <div className="text-[14px] text-[#B3AC9E] space-y-3 leading-relaxed">
+          <p>Requests are drawn minute by minute from a Poisson–log-normal process:</p>
+          <pre className="bg-[#141412] border border-[var(--rb-line)] p-4 font-mono text-[12px] text-[#EAE5D9] overflow-x-auto leading-relaxed">
+{`rate[t,z]     = demand_intensity * base_weight[z] * scenario_mult[t,z]
+shock[w,z]    ~ LogNormal(mean=1, sigma=${MODEL_ASSUMPTIONS.demandShockSigma.toFixed(2)})
+requests[t,z] ~ Poisson(rate[t,z] * shock[window(t), z])`}
           </pre>
-          <p>Scenarios add a time-varying multiplier:</p>
-          <ul className="list-disc pl-5 flex flex-col gap-1 text-xs">
-            <li><strong>School dismissal</strong>: Gaussian pulse at t=50% of run, amplitude 4× at severity 1</li>
-            <li><strong>Office commute</strong>: pulse at 40%, affecting residential (morning) or business (evening)</li>
-            <li><strong>Event dispersal</strong>: sharp pulse at 60%, amplitude 6× at stadium zone</li>
-            <li><strong>Rain</strong>: ramp from t=25%, +35% demand everywhere, −30% speed at severity 1</li>
-            <li><strong>Transit disruption</strong>: ramp from t=20%, 3× demand at station zone</li>
-          </ul>
-          <p>Multiple scenarios are combined multiplicatively by default (product of 1+delta), capped at <code className="bg-surface-200 px-1 rounded text-xs text-accent">max_multiplier</code> (12×).</p>
-          <p><strong className="text-text-primary">Forecast error</strong>: strategies see a log-normal-perturbed forecast (<code className="bg-surface-200 px-1 rounded text-xs text-accent">forecast_sigma=0.20</code>).</p>
+          <p>
+            Active scenarios combine multiplicatively by default (product of <span className="font-mono">1 + effect</span>,
+            capped at <span className="font-mono">12×</span>). Strategies receive a noisy log-normal forecast
+            (<span className="font-mono">sigma={MODEL_ASSUMPTIONS.forecastSigma.toFixed(2)}</span>), not ground truth.
+          </p>
         </div>
-      </div>
+      </section>
 
-      <div className="card p-5">
-        <h3 className="font-semibold text-text-primary mb-2">3. Strategy Logic</h3>
-        <div className="text-sm text-text-secondary flex flex-col gap-6">
+      <section className="pb-8 border-b border-[var(--rb-line)]">
+        <h2 className="font-display text-[32px] leading-tight text-[#EAE5D9] mb-4">
+          3. Repositioning strategies
+        </h2>
+        <div className="space-y-5 text-[14px] text-[#B3AC9E] leading-relaxed">
           <div>
-            <p className="font-medium text-text-primary mb-1">B0 — Stay Put</p>
-            <p>No repositioning. Drivers remain where they finished their last trip. This is the pure baseline: zero repositioning cost, zero relocation benefit.</p>
+            <h3 className="text-[#EAE5D9] font-medium">B0 — Stay put</h3>
+            <p className="mt-1">Zero repositioning. Drivers stay where their last trip ended.</p>
           </div>
           <div>
-            <p className="font-medium text-text-primary mb-1">B1 — Demand-Only Heatmap</p>
-            <p>Allocates the idle fleet proportionally to predicted demand per zone: <code className="bg-surface-200 px-1 rounded text-xs text-accent">target[z] = floor(forecast[z] / sum(forecast) × idle_total)</code>. Sources zones with the largest surplus drive to zones with the largest deficit. Does not account for travel cost, en-route drivers, or demand uncertainty.</p>
+            <h3 className="text-[#EAE5D9] font-medium">B1 — Demand-only heatmap</h3>
+            <p className="mt-1">
+              Targets idle counts proportional to forecast demand share. Ignores travel cost, en-route supply, and forecast uncertainty.
+            </p>
           </div>
           <div>
-            <p className="font-medium text-text-primary mb-1">B2 — Cost-Aware Heatmap</p>
-            <p>Greedy moves using a point-forecast marginal value: <code className="bg-surface-200 px-1 rounded text-xs text-accent">net = V × (gain at dst − loss at src) − reloc_cost_per_km × distance</code>. Moves while net &gt; 0. No en-route supply accounting or uncertainty.</p>
+            <h3 className="text-[#EAE5D9] font-medium">B2 — Cost-aware heatmap</h3>
+            <p className="mt-1">
+              Greedily accepts moves while point-forecast service gain minus empty-km cost exceeds zero. Ignores uncertainty and previously dispatched en-route drivers.
+            </p>
           </div>
           <div>
-            <p className="font-medium text-text-primary mb-1">P — RideBalance</p>
-            <p>Accounts for effective supply, demand uncertainty, and expected idle penalty:</p>
-            <pre className="bg-surface-200 rounded p-3 text-xs text-accent overflow-x-auto">
-{`eff_supply[z] = idle[z] + Σ P(en-route driver arrives before deadline)
-P(arrive) = P(η × X ≤ deadline), X ~ LogNormal(mean=1, cv=travel_time_cv)
-
-D[z] ~ Poisson(forecast[z] × LogNormal(1, forecast_sigma))  [Monte-Carlo]
-shortage_risk[z] = P(D[z] > eff_supply[z])
-
-service_gain = V × [E_served(dst; +p) − E_served(src; −1)]
-penalty = idle_cost × [p − E_served(dst; +p)]   (oversupply at dst)
-net = service_gain − reloc_cost_per_km × km − penalty
-Move while net > 0, update S greedily.`}
+            <h3 className="text-[#D69A36] font-medium">P — RideBalance</h3>
+            <p className="mt-1 mb-3">
+              Uses effective supply, Monte Carlo Poisson–log-normal demand uncertainty, relocation cost, and expected idle oversupply penalty:
+            </p>
+            <pre className="bg-[#141412] border border-[var(--rb-line)] p-4 font-mono text-[12px] text-[#EAE5D9] overflow-x-auto leading-relaxed">
+{`eff_supply[z] = idle[z] + sum P(en-route driver arrives before deadline)
+D[z]          ~ Poisson(forecast[z] * LogNormal(1, forecast_sigma))
+shortage_risk = P(D[z] > eff_supply[z])
+service_gain  = V * (E_served(dst; +p) - E_served(src; -1))
+oversupply    = c_idle * (p - (E_min(D_b, S_b+p) - E_min(D_b, S_b)))
+net_benefit   = service_gain - (c_km * dist_km) - oversupply`}
             </pre>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="card p-5">
-        <h3 className="font-semibold text-text-primary mb-2">4. Simulation Rules</h3>
-        <div className="text-sm text-text-secondary flex flex-col gap-2">
-          <p>The simulator runs minute-by-minute (<code className="bg-surface-200 px-1 rounded text-xs text-accent">ridebalance/simulator.py</code>). Drivers have three states:</p>
-          <ul className="list-disc pl-5 flex flex-col gap-1 text-xs">
-            <li><strong className="text-text-primary">IDLE</strong>: waiting in a zone, available for pickup or repositioning</li>
-            <li><strong className="text-text-primary">TRANSIT</strong>: repositioning (empty, not available)</li>
-            <li><strong className="text-text-primary">SERVING</strong>: driving to pickup and carrying rider</li>
-          </ul>
-          <p className="mt-1">Key parameters:</p>
-          <div className="grid grid-cols-2 gap-x-8 gap-y-1 text-xs mt-1">
-            {[
-              ['decision_interval', '15 min — how often strategies decide'],
-              ['max_pickup_cells', '1 — max distance to match driver to rider'],
-              ['max_wait_min', '8 min — request timeout before "unserved"'],
-              ['max_move_cells', '3 — max repositioning distance'],
-              ['max_move_fraction', '0.35 — max fraction of idle fleet moved per window'],
-              ['acceptance_prob', '0.90 — probability a driver follows the recommendation'],
-              ['km_per_cell', '1.5 km — distance between adjacent zone centres'],
-              ['base_speed_kmph', '24 km/h — free-flow speed (reduced by rain)'],
-            ].map(([k, v]) => (
-              <React.Fragment key={k}>
-                <code className="text-accent text-xs">{k}</code>
-                <span className="text-text-muted">{v}</span>
-              </React.Fragment>
-            ))}
-          </div>
+      <section className="pb-8 border-b border-[var(--rb-line)]">
+        <h2 className="font-display text-[32px] leading-tight text-[#EAE5D9] mb-4">
+          4. Key simulation parameters
+        </h2>
+        <div className="divide-y divide-[var(--rb-line)] text-[13px]">
+          {[
+            ['decision_interval', '15 min default — frequency of repositioning decisions'],
+            ['max_pickup_cells', '1 cell — maximum driver-to-rider pickup radius'],
+            ['max_wait_min', `${MODEL_ASSUMPTIONS.maxWaitMin} min — queue wait limit before timeout`],
+            ['max_move_cells', `${MODEL_ASSUMPTIONS.maxMoveCells} cells — longest permitted relocation`],
+            ['max_move_fraction', `${MODEL_ASSUMPTIONS.maxMoveFraction} — idle fleet cap per decision window`],
+            ['acceptance_prob', `${MODEL_ASSUMPTIONS.acceptanceProb} — driver compliance assumption`],
+            ['km_per_cell', `${MODEL_ASSUMPTIONS.kmPerCell} km — synthetic distance between zone centres`],
+            ['base_speed_kmph', `${MODEL_ASSUMPTIONS.baseSpeedKmph} km/h — free-flow speed (lower in rain)`],
+            ['value_per_request', `₹${MODEL_ASSUMPTIONS.valuePerRequest} — assumed served-request weight`],
+            ['reloc_cost_per_km', `₹${MODEL_ASSUMPTIONS.relocCostPerKm} — assumed empty-km cost weight`],
+            ['idle_cost_per_window', `₹${MODEL_ASSUMPTIONS.idleCostPerWindow} — assumed idle opportunity cost`],
+          ].map(([k, v]) => (
+            <div key={k} className="py-2.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-6">
+              <span className="font-mono text-[#D69A36] text-[12px]">{k}</span>
+              <span className="text-[#B3AC9E]">{v}</span>
+            </div>
+          ))}
         </div>
-      </div>
+      </section>
 
-      <div className="card p-5">
-        <h3 className="font-semibold text-text-primary mb-2">5. Statistics &amp; Inference</h3>
-        <div className="text-sm text-text-secondary flex flex-col gap-2">
-          <p>Repeated runs use <strong className="text-text-primary">matched seeds</strong>: all four strategies run on the same demand realization per seed (seeds cfg.seed, cfg.seed+1, …). This eliminates demand randomness as a confounder.</p>
-          <ul className="list-disc pl-5 flex flex-col gap-1 text-xs">
-            <li><strong>95% CIs</strong>: t-distribution, <code className="bg-surface-200 px-1 rounded text-xs text-accent">mean ± t(n−1, 0.975) × sd/√n</code></li>
-            <li><strong>Paired test</strong>: Shapiro-Wilk normality on differences (n ≥ 8); if p &lt; 0.05 → Wilcoxon signed-rank; else paired t-test</li>
-            <li><strong>Holm correction</strong>: applied across baselines for the primary metric (service rate) only; other metrics are exploratory</li>
-            <li><strong>Effect size</strong>: Cohen's d_z = mean(d)/sd(d), d = P − baseline per seed</li>
-          </ul>
-        </div>
-      </div>
-
-      <div className="card p-5 border-amber-800/30">
-        <h3 className="font-semibold text-amber-400 mb-2">6. Assumptions &amp; Limitations</h3>
-        <div className="text-sm text-text-secondary flex flex-col gap-2">
-          <ul className="list-disc pl-5 flex flex-col gap-2 text-xs">
-            <li><strong className="text-text-primary">No real data.</strong> All demand, zones, and scenarios are entirely synthetic. Results cannot be directly applied to real Ola/Uber operations.</li>
-            <li><strong className="text-text-primary">Driver acceptance is a parameter.</strong> <code className="bg-surface-200 px-1 rounded text-xs text-accent">acceptance_prob = 0.90</code> is an assumption, not a measured value.</li>
-            <li><strong className="text-text-primary">Cost estimates are assumptions.</strong> ₹150/request and ₹8/km are modelling inputs, not tariff data.</li>
-            <li><strong className="text-text-primary">Abstract geography.</strong> Manhattan-distance travel times on a grid underestimate real city travel complexity.</li>
-            <li><strong className="text-text-primary">No surge pricing.</strong> Demand is inelastic to supply; the model doesn't simulate price responses.</li>
-            <li><strong className="text-text-primary">Decisions every 15 minutes.</strong> Real platforms reposition continuously; the discrete window is a simplification.</li>
-            <li><strong className="text-text-primary">Variance explanation.</strong> With a small fleet on a small synthetic grid, the gap between strategies may be narrow. This is expected and noted in the interpretation.</li>
-          </ul>
-        </div>
-      </div>
+      <section>
+        <h2 className="font-display text-[32px] leading-tight text-[#EAE5D9] mb-3">
+          5. Statistical inference &amp; limits
+        </h2>
+        <ul className="space-y-2 text-[14px] text-[#B3AC9E] list-disc pl-5 leading-relaxed">
+          <li>Matched seeds isolate strategy behavior from demand randomness across repeated runs.</li>
+          <li>95% confidence intervals use the Student t-distribution (<span className="font-mono">mean ± t × sd/√n</span>).</li>
+          <li>For <span className="font-mono">n ≥ 8</span>, Shapiro–Wilk normality on paired differences selects Wilcoxon signed-rank or paired t-test.</li>
+          <li>Holm correction is applied across the three baselines for the pre-specified primary metric (service rate) only.</li>
+          <li>Results are directional evidence within a synthetic model, not claims about live commercial ride-hailing fleets.</li>
+        </ul>
+      </section>
     </div>
   );
 }

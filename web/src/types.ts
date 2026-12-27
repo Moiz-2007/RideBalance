@@ -1,4 +1,4 @@
-// Shared types mirroring the Python API responses
+// Shared types mirroring the Python FastAPI responses
 
 export interface ZoneInfo {
   id: string;
@@ -140,7 +140,6 @@ export interface ConfigDefaults {
   metric_info: Record<string, { label: string; higher_is_better: boolean | null; kind: string }>;
 }
 
-// ── API request shapes ─────────────────────────────────────────────────────
 export interface SimRequest {
   n_zones?: number;
   n_drivers?: number;
@@ -166,25 +165,48 @@ export interface SweepRequest {
   strategies?: string[];
 }
 
-// Strategy color map
+// Restrained charcoal / cream / saffron strategy palette
 export const STRATEGY_COLORS: Record<string, string> = {
-  B0: '#64748b',
-  B1: '#f59e0b',
-  B2: '#3b82f6',
-  P: '#10b981',
+  B0: '#8C8678', // warm stone
+  B1: '#C85A44', // terracotta
+  B2: '#6E8CA8', // muted slate blue
+  P: '#D69A36',  // saffron (RideBalance focal strategy)
 };
 
 export const STRATEGY_LABELS: Record<string, string> = {
-  B0: 'B0 — Stay Put',
-  B1: 'B1 — Demand-Only Heatmap',
-  B2: 'B2 — Cost-Aware Heatmap',
+  B0: 'B0 — Stay put',
+  B1: 'B1 — Demand-only heatmap',
+  B2: 'B2 — Cost-aware heatmap',
   P: 'P — RideBalance',
 };
 
+export const STRATEGY_SHORT: Record<string, string> = {
+  B0: 'Stay put',
+  B1: 'Demand-only',
+  B2: 'Cost-aware',
+  P: 'RideBalance',
+};
+
+// Harmonized mineral land-use colors for warm charcoal cartography
 export const ROLE_COLORS: Record<string, string> = {
-  business: '#3b82f6',
-  station: '#f59e0b',
-  school: '#a78bfa',
-  stadium: '#ef4444',
-  residential: '#64748b',
+  business: '#56728E',
+  station: '#B88632',
+  school: '#7A6A96',
+  stadium: '#A84B3A',
+  residential: '#45433D',
+};
+
+export const MODEL_ASSUMPTIONS = {
+  valuePerRequest: 150,
+  relocCostPerKm: 8,
+  idleCostPerWindow: 20,
+  acceptanceProb: 0.90,
+  maxWaitMin: 8,
+  maxMoveCells: 3,
+  maxMoveFraction: 0.35,
+  kmPerCell: 1.5,
+  baseSpeedKmph: 24,
+  forecastSigma: 0.20,
+  demandShockSigma: 0.15,
+  travelTimeCv: 0.15,
 };

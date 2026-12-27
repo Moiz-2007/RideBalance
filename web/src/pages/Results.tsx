@@ -1,11 +1,19 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+  BarChart,
+  Bar,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
 } from 'recharts';
-import { EmptyState, Spinner, SectionHeading, Note, StatRow } from '../components/ui';
+import { EmptyState, PageHeader, SectionHeading, Spinner, StrategyMark, Tabs } from '../components/ui';
 import { BatchCIChart } from '../components/AnalyticalCharts';
+import Methodology from './Methodology';
 import type { SimulationResult } from '../types';
-import { STRATEGY_COLORS, STRATEGY_LABELS } from '../types';
+import { STRATEGY_COLORS, STRATEGY_LABELS, STRATEGY_SHORT, MODEL_ASSUMPTIONS } from '../types';
 
 interface ResultsPageProps {
   result: SimulationResult | null;
@@ -13,262 +21,322 @@ interface ResultsPageProps {
 }
 
 const KEY_METRICS = [
-  { key: 'service_rate', label: 'Service Rate', higherBetter: true, format: (v: number) => (v * 100).toFixed(1) + '%' },
-  { key: 'avg_wait_min', label: 'Avg Wait', higherBetter: false, format: (v: number) => v.toFixed(2) + ' min' },
-  { key: 'empty_km_total', label: 'Total Empty km', higherBetter: false, format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }) + ' km' },
-  { key: 'relocation_cost_est', label: 'Relocation Cost', higherBetter: false, format: (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 0 }) },
+  { key: 'service_rate', label: 'Service rate', higherBetter: true, format: (v: number) => `${(v * 100).toFixed(1)}%` },
+  { key: 'avg_wait_min', label: 'Average wait', higherBetter: false, format: (v: number) => `${v.toFixed(2)} min` },
+  { key: 'empty_km_total', label: 'Total empty travel', higherBetter: false, format: (v: number) => `${v.toLocaleString('en-IN', { maximumFractionDigits: 0 })} km` },
+  { key: 'relocation_cost_est', label: 'Est. relocation cost', higherBetter: false, format: (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` },
 ];
 
-function parseExplanation(text: string): React.ReactNode {
-  const parts = text.split(/\*\*(.*?)\*\*/g);
-  return parts.map((part, i) =>
-    i % 2 === 1 ? <strong key={i} className="text-text-primary font-semibold">{part}</strong> : part
+function parseBold(text: string): React.ReactNode {
+  return text.split(/\*\*(.*?)\*\*/g).map((part, i) =>
+    i % 2 === 1 ? <strong key={i} className="text-[#EAE5D9] font-medium">{part}</strong> : part,
   );
 }
 
+// Safe comparison helper — prevents "-Infinity% behind" when best value is 0
+function describeGap(
+  pVal: number | null,
+  bestVal: number | null,
+  bestKey: string,
+  metricKey: string,
+  higherBetter: boolean,
+): string {
+  if (pVal === null || bestVal === null) return '—';
+  if (bestKey === 'P') return 'Best in run';
+  const diff = pVal - bestVal;
+  if (Math.abs(diff) < 1e-6) return 'Tied with best';
+
+  if (metricKey === 'service_rate') {
+    return `${(diff * 100).toFixed(2)} pp vs ${bestKey}`;
+  }
+  if (metricKey === 'avg_wait_min') {
+    return `${diff > 0 ? '+' : ''}${diff.toFixed(2)} min vs ${bestKey}`;
+  }
+  if (metricKey === 'relocation_cost_est') {
+    return `${diff > 0 ? '+' : ''}₹${Math.abs(diff).toLocaleString('en-IN', { maximumFractionDigits: 0 })} vs ${bestKey}`;
+  }
+  if (bestVal === 0) {
+    return `${diff > 0 ? '+' : ''}${diff.toFixed(0)} vs 0`;
+  }
+  const pct = (diff / Math.abs(bestVal)) * 100;
+  const label = higherBetter ? (pct < 0 ? 'lower' : 'higher') : (pct > 0 ? 'higher' : 'lower');
+  return `${Math.abs(pct).toFixed(1)}% ${label} vs ${bestKey}`;
+}
+
 export default function ResultsPage({ result, loading }: ResultsPageProps) {
-  if (loading) {
+  const [subTab, setSubTab] = useState<'report' | 'methodology'>('report');
+
+  if (loading && !result) {
     return (
-      <div className="flex items-center justify-center py-24">
-        <Spinner size={28} />
-        <span className="ml-3 text-text-secondary text-sm">Running simulation…</span>
+      <div className="py-24 flex items-center gap-3 text-[#D69A36]">
+        <Spinner size={20} />
+        <span className="font-mono text-[13px]">Preparing research report</span>
       </div>
     );
   }
 
-  if (!result) {
-    return <EmptyState message="No results yet" sub="Run a simulation to see results and interpretation." />;
-  }
-
-  const strategies = Object.keys(result.strategies);
-  
-  // Determine best per metric from single-run or batch
-  const getMetricValue = (strategy: string, metric: string): number | null => {
-    if (result.mode === 'batch' && result.summary) {
-      const row = result.summary.find(r => r.strategy === strategy && r.metric === metric);
-      return row?.mean ?? null;
-    }
-    const m = result.strategies[strategy]?.metrics;
-    return (m?.[metric] as number) ?? null;
-  };
-
-  const getBest = (metric: string, higherBetter: boolean): string => {
-    let best: string | null = null;
-    let bestVal = higherBetter ? -Infinity : Infinity;
-    for (const s of strategies) {
-      const v = getMetricValue(s, metric);
-      if (v === null) continue;
-      if ((higherBetter && v > bestVal) || (!higherBetter && v < bestVal)) {
-        best = s;
-        bestVal = v;
-      }
-    }
-    return best ?? strategies[0];
-  };
-
-  // Chart: service rate comparison
-  const serviceRateData = strategies.map(s => ({
-    strategy: s,
-    label: s,
-    value: (getMetricValue(s, 'service_rate') ?? 0) * 100,
-  }));
-
-  const emptyKmData = strategies.map(s => ({
-    strategy: s,
-    label: s,
-    value: getMetricValue(s, 'empty_km_total') ?? 0,
-  }));
-
-  // Trade-off analysis
-  const pServiceRate = getMetricValue('P', 'service_rate');
-  const b0ServiceRate = getMetricValue('B0', 'service_rate');
-  const pRelocCost = getMetricValue('P', 'relocation_cost_est');
-  const b0RelocCost = getMetricValue('B0', 'relocation_cost_est');
-
   return (
-    <div className="flex flex-col gap-6">
-      <SectionHeading sub={`Analysis based on ${result.mode === 'batch' ? `${result.n_runs} repeated runs` : 'a single simulation run'}.`}>
-        Results &amp; Interpretation
-      </SectionHeading>
+    <div className="rb-enter flex flex-col gap-8">
+      <PageHeader
+        title="Results"
+        summary="Empirical findings, honest trade-off discussion, and full model methodology for academic review."
+        meta={
+          result
+            ? result.mode === 'batch'
+              ? `${result.n_runs}-seed batch · starting seed ${result.seed}`
+              : `Single run · seed ${result.seed}`
+            : 'Methodology available'
+        }
+      />
 
-      <Note>
-        Results are generated from the actual simulation engine. No values are fabricated.
-        {result.mode === 'single' && ' For statistically reliable conclusions, re-run with n_runs ≥ 10.'}
-      </Note>
+      <Tabs
+        tabs={[
+          { id: 'report', label: 'Findings & report' },
+          { id: 'methodology', label: 'Method & assumptions' },
+        ]}
+        active={subTab}
+        onChange={(id) => setSubTab(id as 'report' | 'methodology')}
+      />
 
-      {/* Best performer cards */}
-      <div>
-        <SectionHeading sub="Which strategy had the best mean for each metric">Best Performer per Metric</SectionHeading>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {KEY_METRICS.map(m => {
-            const best = getBest(m.key, m.higherBetter);
-            const val = getMetricValue(best, m.key);
-            const pVal = getMetricValue('P', m.key);
-            const isP = best === 'P';
-            return (
-              <div
-                key={m.key}
-                className={`card p-4 ${isP ? 'border-accent/30' : ''}`}
-              >
-                <div className="label mb-2">{m.label}</div>
-                <div className="flex items-center gap-2 mb-1">
-                  <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STRATEGY_COLORS[best] }} />
-                  <span className="text-xs text-text-secondary">{STRATEGY_LABELS[best] ?? best}</span>
-                </div>
-                <div className={`text-xl font-bold font-mono ${isP ? 'text-accent' : 'text-text-primary'}`}>
-                  {val !== null ? m.format(val) : '—'}
-                </div>
-                {!isP && pVal !== null && val !== null && (
-                  <div className="text-xs text-text-muted mt-1">
-                    P: {m.format(pVal)}
-                    {' '}({m.higherBetter
-                      ? ((pVal - val) / Math.abs(val) * 100).toFixed(1) + '% behind'
-                      : ((val - pVal) / Math.abs(val) * 100).toFixed(1) + '% behind'
-                    })
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {subTab === 'methodology' ? (
+        <Methodology />
+      ) : !result ? (
+        <EmptyState
+          message="No simulation results yet"
+          sub="Run a simulation to populate the research report, or switch to Method & assumptions to inspect the model."
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+          {/* Left Sticky Academic Section Index */}
+          <aside className="hidden lg:block lg:col-span-3 sticky top-24 border-l border-[var(--rb-line)] pl-4 space-y-2.5 text-[13px]">
+            <a href="#findings" className="block text-[#B3AC9E] hover:text-[#D69A36] transition-colors">1. Executive findings</a>
+            <a href="#outcomes" className="block text-[#B3AC9E] hover:text-[#D69A36] transition-colors">2. Outcome ledger</a>
+            <a href="#charts" className="block text-[#B3AC9E] hover:text-[#D69A36] transition-colors">3. Visual evidence</a>
+            <a href="#tradeoffs" className="block text-[#B3AC9E] hover:text-[#D69A36] transition-colors">4. Trade-off analysis</a>
+            <a href="#limitations" className="block text-[#B3AC9E] hover:text-[#D69A36] transition-colors">5. Limitations</a>
+          </aside>
 
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="card p-4">
-          <SectionHeading>Service Rate by Strategy</SectionHeading>
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={serviceRateData} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#2a3347" />
-              <XAxis dataKey="label" tick={{ fill: '#8892a4', fontSize: 11 }} />
-              <YAxis tick={{ fill: '#8892a4', fontSize: 11 }} tickFormatter={v => v.toFixed(0) + '%'} domain={[0, 100]} />
-              <Tooltip
-                contentStyle={{ backgroundColor: '#161b25', border: '1px solid #2a3347', borderRadius: 6 }}
-                formatter={(v: any) => [Number(v ?? 0).toFixed(1) + '%', 'Service Rate']}
-              />
-              <Bar dataKey="value" name="Service Rate" radius={[3, 3, 0, 0]}>
-                {serviceRateData.map(d => (
-                  <Cell key={d.strategy} fill={STRATEGY_COLORS[d.strategy]} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+          {/* Right Editorial Monograph Column */}
+          <article className="lg:col-span-9 flex flex-col gap-12 max-w-3xl">
+            {(() => {
+              const strategies = Object.keys(result.strategies);
+              const getVal = (s: string, metric: string): number | null => {
+                if (result.mode === 'batch' && result.summary) {
+                  const row = result.summary.find((r) => r.strategy === s && r.metric === metric);
+                  return row?.mean ?? null;
+                }
+                return (result.strategies[s]?.metrics[metric] as number) ?? null;
+              };
+              const getBest = (metric: string, higherBetter: boolean): string => {
+                let best = strategies[0];
+                let bestVal = higherBetter ? -Infinity : Infinity;
+                for (const s of strategies) {
+                  const v = getVal(s, metric);
+                  if (v === null) continue;
+                  if ((higherBetter && v > bestVal) || (!higherBetter && v < bestVal)) {
+                    best = s;
+                    bestVal = v;
+                  }
+                }
+                return best;
+              };
 
-        <div className="card p-4">
-          <SectionHeading>Total Empty km by Strategy</SectionHeading>
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={emptyKmData} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#2a3347" />
-              <XAxis dataKey="label" tick={{ fill: '#8892a4', fontSize: 11 }} />
-              <YAxis tick={{ fill: '#8892a4', fontSize: 11 }} />
-              <Tooltip
-                contentStyle={{ backgroundColor: '#161b25', border: '1px solid #2a3347', borderRadius: 6 }}
-                formatter={(v: any) => [Number(v ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 }), 'Empty km']}
-              />
-              <Bar dataKey="value" name="Empty km" radius={[3, 3, 0, 0]}>
-                {emptyKmData.map(d => (
-                  <Cell key={d.strategy} fill={STRATEGY_COLORS[d.strategy]} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+              const pSr = getVal('P', 'service_rate');
+              const b0Sr = getVal('B0', 'service_rate');
+              const pCost = getVal('P', 'relocation_cost_est');
+              const b0Cost = getVal('B0', 'relocation_cost_est');
+              const bestSr = getBest('service_rate', true);
 
-      {/* Uncertainty Intervals (when batch available) */}
-      <BatchCIChart result={result} metricKey="service_rate" metricLabel="Service Rate" />
+              const serviceRateData = strategies.map((s) => ({
+                strategy: s,
+                label: s,
+                value: Number(((getVal(s, 'service_rate') ?? 0) * 100).toFixed(1)),
+              }));
+              const emptyKmData = strategies.map((s) => ({
+                strategy: s,
+                label: s,
+                value: Math.round(getVal(s, 'empty_km_total') ?? 0),
+              }));
 
-      {/* Trade-off analysis */}
-      {pServiceRate !== null && b0ServiceRate !== null && (
-        <div className="card p-4">
-          <SectionHeading>Trade-off Analysis: RideBalance vs Baseline</SectionHeading>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-text-secondary">
-            <div>
-              <p className="label mb-2">Service rate impact (P vs B0)</p>
-              <p>
-                RideBalance achieved{' '}
-                <span className={`font-mono font-medium ${pServiceRate > b0ServiceRate ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {(pServiceRate * 100).toFixed(1)}%
-                </span>{' '}
-                vs B0's{' '}
-                <span className="font-mono text-text-primary">{(b0ServiceRate * 100).toFixed(1)}%</span>.
-                {pServiceRate > b0ServiceRate
-                  ? ` That is ${((pServiceRate - b0ServiceRate) * 100).toFixed(2)} percentage points higher.`
-                  : ` RideBalance did not outperform the no-repositioning baseline on this run. This can happen with a small synthetic fleet where demand fits the initial distribution.`}
-              </p>
-            </div>
-            {pRelocCost !== null && b0RelocCost !== null && (
-              <div>
-                <p className="label mb-2">Relocation cost trade-off</p>
-                <p>
-                  RideBalance spent an estimated{' '}
-                  <span className="font-mono text-accent">₹{pRelocCost.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>{' '}
-                  on repositioning vs{' '}
-                  <span className="font-mono text-text-primary">₹{b0RelocCost.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>{' '}
-                  for B0.{' '}
-                  {pRelocCost > b0RelocCost
-                    ? 'Higher repositioning cost is expected — the key question is whether the service-rate gain justifies it.'
-                    : 'Remarkably, repositioning cost is similar or lower.'}
-                </p>
-              </div>
-            )}
-          </div>
+              return (
+                <>
+                  {/* 1. Executive Findings */}
+                  <section id="findings" className="scroll-mt-24">
+                    <h2 className="font-display text-[32px] leading-tight text-[#EAE5D9] mb-4">
+                      1. Executive findings
+                    </h2>
+                    <p className="text-[15px] text-[#B3AC9E] leading-relaxed">
+                      Under this {result.mode === 'batch' ? `${result.n_runs}-seed batch` : 'single-seed'} run
+                      on a {result.city.rows}×{result.city.cols} synthetic grid,{' '}
+                      <strong className="text-[#EAE5D9] font-medium">
+                        {STRATEGY_LABELS[bestSr] ?? bestSr}
+                      </strong>{' '}
+                      recorded the highest service rate at{' '}
+                      <span className="font-mono text-[#D69A36]">
+                        {((getVal(bestSr, 'service_rate') ?? 0) * 100).toFixed(1)}%
+                      </span>
+                      .{' '}
+                      {bestSr === 'P'
+                        ? 'RideBalance outperformed all three baselines on request fulfillment.'
+                        : `RideBalance (P) reached ${((pSr ?? 0) * 100).toFixed(1)}% — results are reported directly without tuning the simulator to favor the proposed method.`}
+                    </p>
+                    {result.mode === 'single' && (
+                      <p className="text-[13px] text-[#8C8678] mt-3 pl-3.5 border-l border-[#D69A36]/60">
+                        Single-run outcomes carry high seed variance. Run a batch of ≥ 5 seeds on the Statistics tab before drawing inferential conclusions.
+                      </p>
+                    )}
+                  </section>
+
+                  {/* 2. Outcome Ledger (replaces 4 repetitive cards + fixes -Infinity%) */}
+                  <section id="outcomes" className="scroll-mt-24">
+                    <SectionHeading sub="Best observed strategy for each headline metric compared directly with RideBalance (P).">
+                      2. Best performer per metric
+                    </SectionHeading>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-[13px]">
+                        <thead>
+                          <tr className="border-b border-[var(--rb-line-strong)]">
+                            <th className="text-left py-2.5 pr-4 font-medium text-[#B3AC9E]">Metric</th>
+                            <th className="text-left py-2.5 px-3 font-medium text-[#B3AC9E]">Best</th>
+                            <th className="text-right py-2.5 px-3 font-mono text-[#8C8678]">Best value</th>
+                            <th className="text-right py-2.5 px-3 font-mono text-[#D69A36]">P value</th>
+                            <th className="text-right py-2.5 pl-3 font-mono text-[#8C8678]">Comparison</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--rb-line)]">
+                          {KEY_METRICS.map((m) => {
+                            const best = getBest(m.key, m.higherBetter);
+                            const bestVal = getVal(best, m.key);
+                            const pVal = getVal('P', m.key);
+                            return (
+                              <tr key={m.key} className="hover:bg-[#1E1D1A]/70">
+                                <td className="py-3 pr-4 text-[#EAE5D9]">{m.label}</td>
+                                <td className="py-3 px-3">
+                                  <StrategyMark code={best} label={STRATEGY_SHORT[best] ?? best} />
+                                </td>
+                                <td className="py-3 px-3 text-right font-mono text-[#EAE5D9] tabular-nums">
+                                  {bestVal !== null ? m.format(bestVal) : '—'}
+                                </td>
+                                <td className="py-3 px-3 text-right font-mono text-[#D69A36] tabular-nums">
+                                  {pVal !== null ? m.format(pVal) : '—'}
+                                </td>
+                                <td className="py-3 pl-3 text-right font-mono text-[12px] text-[#8C8678] whitespace-nowrap">
+                                  {describeGap(pVal, bestVal, best, m.key, m.higherBetter)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  {/* 3. Visual Evidence */}
+                  <section id="charts" className="scroll-mt-24 flex flex-col gap-8">
+                    <h2 className="font-display text-[28px] leading-tight text-[#EAE5D9] -mb-2">
+                      3. Visual evidence
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+                      <div>
+                        <SectionHeading>Service rate (%)</SectionHeading>
+                        <ResponsiveContainer width="100%" height={220}>
+                          <BarChart data={serviceRateData} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
+                            <CartesianGrid stroke="rgba(234,229,217,0.08)" vertical={false} />
+                            <XAxis dataKey="label" stroke="rgba(234,229,217,0.16)" tick={{ fill: '#EAE5D9', fontSize: 11 }} />
+                            <YAxis domain={[0, 100]} stroke="rgba(234,229,217,0.16)" tick={{ fill: '#8C8678', fontSize: 11 }} tickFormatter={(v) => `${v}%`} width={42} />
+                            <Tooltip
+                              contentStyle={{ backgroundColor: '#1E1D1A', border: '1px solid rgba(234,229,217,0.22)', borderRadius: 2 }}
+                              formatter={(v: unknown) => [`${Number(v ?? 0).toFixed(1)}%`, 'Service rate']}
+                            />
+                            <Bar dataKey="value" barSize={38} radius={[1, 1, 0, 0]} isAnimationActive={false}>
+                              {serviceRateData.map((d) => (
+                                <Cell key={d.strategy} fill={STRATEGY_COLORS[d.strategy]} />
+                              ))}
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+
+                      <div>
+                        <SectionHeading>Total empty travel (km)</SectionHeading>
+                        <ResponsiveContainer width="100%" height={220}>
+                          <BarChart data={emptyKmData} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
+                            <CartesianGrid stroke="rgba(234,229,217,0.08)" vertical={false} />
+                            <XAxis dataKey="label" stroke="rgba(234,229,217,0.16)" tick={{ fill: '#EAE5D9', fontSize: 11 }} />
+                            <YAxis stroke="rgba(234,229,217,0.16)" tick={{ fill: '#8C8678', fontSize: 11 }} width={42} />
+                            <Tooltip
+                              contentStyle={{ backgroundColor: '#1E1D1A', border: '1px solid rgba(234,229,217,0.22)', borderRadius: 2 }}
+                              formatter={(v: unknown) => [`${Number(v ?? 0).toLocaleString('en-IN')} km`, 'Empty travel']}
+                            />
+                            <Bar dataKey="value" barSize={38} radius={[1, 1, 0, 0]} isAnimationActive={false}>
+                              {emptyKmData.map((d) => (
+                                <Cell key={d.strategy} fill={STRATEGY_COLORS[d.strategy]} />
+                              ))}
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+
+                    <BatchCIChart result={result} metricKey="service_rate" metricLabel="Service rate" />
+                  </section>
+
+                  {/* 4. Trade-off Analysis */}
+                  <section id="tradeoffs" className="scroll-mt-24">
+                    <SectionHeading>4. RideBalance vs. stay-put baseline</SectionHeading>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-[14px] text-[#B3AC9E] leading-relaxed">
+                      <p>
+                        RideBalance achieved{' '}
+                        <span className="font-mono text-[#EAE5D9]">{pSr !== null ? `${(pSr * 100).toFixed(1)}%` : '—'}</span>{' '}
+                        service rate vs{' '}
+                        <span className="font-mono text-[#EAE5D9]">{b0Sr !== null ? `${(b0Sr * 100).toFixed(1)}%` : '—'}</span>{' '}
+                        for B0 ({pSr !== null && b0Sr !== null ? `${((pSr - b0Sr) * 100) >= 0 ? '+' : ''}${((pSr - b0Sr) * 100).toFixed(2)} pp` : '—'}).
+                        When fleet capacity is tight across the entire grid, repositioning redistributes shortages rather than creating new drivers.
+                      </p>
+                      <p>
+                        Estimated repositioning spend was{' '}
+                        <span className="font-mono text-[#D69A36]">₹{(pCost ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>{' '}
+                        for P vs{' '}
+                        <span className="font-mono text-[#EAE5D9]">₹{(b0Cost ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>{' '}
+                        for B0 (computed using the ₹{MODEL_ASSUMPTIONS.relocCostPerKm}/km model parameter, not real market pricing).
+                      </p>
+                    </div>
+
+                    {result.explanation && result.explanation.length > 0 && (
+                      <div className="mt-6 pt-5 border-t border-[var(--rb-line)] space-y-2">
+                        {result.explanation.map((line, i) => (
+                          <p key={i} className={`text-[13px] leading-relaxed ${line.startsWith('-') ? 'text-[#B3AC9E] pl-4' : 'text-[#EAE5D9]'}`}>
+                            {parseBold(line)}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* 5. Limitations */}
+                  <section id="limitations" className="scroll-mt-24 pt-6 border-t border-[var(--rb-line)]">
+                    <h2 className="font-display text-[28px] leading-tight text-[#EAE5D9] mb-4">
+                      5. Limitations &amp; validity scope
+                    </h2>
+                    <ul className="space-y-2 text-[14px] text-[#B3AC9E] list-disc pl-5 leading-relaxed">
+                      <li>All demand, driver positions, and travel times are synthetic; no real Ola, Uber, or TLC data is connected.</li>
+                      <li>On a small grid, baselines and RideBalance can produce narrow gaps; differences reflect one stochastic model only.</li>
+                      <li>Driver acceptance ({(MODEL_ASSUMPTIONS.acceptanceProb * 100).toFixed(0)}%) and economics (₹{MODEL_ASSUMPTIONS.valuePerRequest}/request, ₹{MODEL_ASSUMPTIONS.relocCostPerKm}/km, ₹{MODEL_ASSUMPTIONS.idleCostPerWindow}/idle window) are documented assumptions.</li>
+                      <li>Manhattan grid distances, fixed base speed, and 15-minute decision intervals simplify real urban dispatch.</li>
+                    </ul>
+                    <button
+                      onClick={() => setSubTab('methodology')}
+                      className="btn-ghost mt-5 text-[13px]"
+                    >
+                      Read complete method &amp; assumptions
+                    </button>
+                  </section>
+                </>
+              );
+            })()}
+          </article>
         </div>
       )}
-
-      {/* Key findings */}
-      <div className="card p-4">
-        <SectionHeading>Key Findings</SectionHeading>
-        <div className="flex flex-col gap-2 text-sm text-text-secondary">
-          {strategies.map(s => {
-            const sr = getMetricValue(s, 'service_rate');
-            const wt = getMetricValue(s, 'avg_wait_min');
-            const km = getMetricValue(s, 'empty_km_total');
-            return (
-              <div key={s} className="flex gap-3">
-                <div className="w-2 h-2 rounded-full mt-1.5 shrink-0" style={{ backgroundColor: STRATEGY_COLORS[s] }} />
-                <p>
-                  <span style={{ color: STRATEGY_COLORS[s] }} className="font-medium">{STRATEGY_LABELS[s] ?? s}</span>
-                  {': '}
-                  {sr !== null ? `${(sr * 100).toFixed(1)}% service rate` : '—'}
-                  {wt !== null ? `, ${wt.toFixed(2)} min avg wait` : ''}
-                  {km !== null ? `, ${km.toLocaleString('en-IN', { maximumFractionDigits: 0 })} total empty km` : ''}
-                  .
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Explanation from engine */}
-      {result.explanation && result.explanation.length > 0 && (
-        <div className="card p-4">
-          <SectionHeading>Statistical Interpretation</SectionHeading>
-          <div className="flex flex-col gap-2">
-            {result.explanation.map((line, i) => (
-              <p key={i} className={`text-sm ${line.startsWith('-') ? 'text-text-secondary pl-4' : 'text-text-primary font-medium'}`}>
-                {parseExplanation(line)}
-              </p>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Limitations */}
-      <div className="card p-4 border-amber-800/20">
-        <SectionHeading>Limitations</SectionHeading>
-        <ul className="text-sm text-text-secondary list-disc pl-5 flex flex-col gap-1.5">
-          <li>Results are from a <strong className="text-text-primary">synthetic simulation</strong>, not real Ola/Uber data.</li>
-          <li>On a small 16-zone city, all strategies may produce similar results — the gap may be larger in real, larger cities.</li>
-          <li>Driver acceptance probability (90%) is an assumption, not a measured value.</li>
-          <li>Cost estimates (₹150/request, ₹8/km) are model inputs, not real tariffs.</li>
-          {result.mode === 'single' && (
-            <li>Single-run results have high run-to-run variability. Confidence intervals require n_runs ≥ 5.</li>
-          )}
-        </ul>
-      </div>
     </div>
   );
 }

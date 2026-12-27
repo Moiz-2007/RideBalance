@@ -1,11 +1,8 @@
 import React, { useState } from 'react';
-import {
-  BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-} from 'recharts';
-import { EmptyState, Spinner, Tabs, Note, SectionHeading } from '../components/ui';
-import { ServiceWaitComparison, EmptyTravelCostChart } from '../components/AnalyticalCharts';
+import { EmptyState, PageHeader, SectionHeading, Spinner, StrategyMark, Tabs } from '../components/ui';
+import { EmptyTravelCostChart, ServiceWaitComparison } from '../components/AnalyticalCharts';
 import type { SimulationResult } from '../types';
-import { STRATEGY_COLORS, STRATEGY_LABELS } from '../types';
+import { STRATEGY_COLORS, STRATEGY_SHORT } from '../types';
 
 interface StrategyComparisonProps {
   result: SimulationResult | null;
@@ -13,43 +10,41 @@ interface StrategyComparisonProps {
 }
 
 const TABLE_METRICS = [
-  { key: 'service_rate', label: 'Service Rate', format: (v: number) => (v * 100).toFixed(1) + '%', higherBetter: true },
-  { key: 'requests_served', label: 'Requests Served', format: (v: number) => v.toLocaleString('en-IN'), higherBetter: true },
-  { key: 'requests_unserved', label: 'Unserved Requests', format: (v: number) => v.toLocaleString('en-IN'), higherBetter: false },
-  { key: 'avg_wait_min', label: 'Avg Wait (min)', format: (v: number) => v.toFixed(2), higherBetter: false },
-  { key: 'empty_km_pickup', label: 'Empty km: Pickups', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: false },
-  { key: 'empty_km_reposition', label: 'Empty km: Repositioning', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: false },
-  { key: 'empty_km_total', label: 'Empty km: Total', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: false },
-  { key: 'moves_made', label: 'Repositioning Moves', format: (v: number) => v.toLocaleString('en-IN'), higherBetter: null },
-  { key: 'moves_recommended', label: 'Moves Recommended', format: (v: number) => v.toLocaleString('en-IN'), higherBetter: null },
-  { key: 'redundant_moves', label: 'Redundant Moves', format: (v: number) => v.toLocaleString('en-IN'), higherBetter: false },
-  { key: 'idle_in_hot_zones_avg', label: 'Idle in Hot Zones (avg)', format: (v: number) => v.toFixed(2), higherBetter: false },
-  { key: 'relocation_cost_est', label: 'Relocation Cost (₹)', format: (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: false },
-  { key: 'empty_cost_est', label: 'Total Empty-Travel Cost (₹)', format: (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: false },
-  { key: 'served_per_empty_km', label: 'Requests per Empty km', format: (v: number) => v.toFixed(3), higherBetter: true },
-];
-
-const CHART_METRICS = [
-  { key: 'service_rate', label: 'Service Rate (%)', scale: (v: number) => v * 100, tickFmt: (v: number) => v.toFixed(0) + '%' },
-  { key: 'avg_wait_min', label: 'Avg Wait (min)', scale: (v: number) => v, tickFmt: (v: number) => v.toFixed(1) },
-  { key: 'empty_km_total', label: 'Empty km (total)', scale: (v: number) => v, tickFmt: (v: number) => v.toFixed(0) },
-  { key: 'relocation_cost_est', label: 'Reloc. Cost (₹)', scale: (v: number) => v, tickFmt: (v: number) => v.toFixed(0) },
+  { key: 'service_rate', label: 'Service rate', format: (v: number) => `${(v * 100).toFixed(1)}%`, higherBetter: true },
+  { key: 'requests_served', label: 'Requests served', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: true },
+  { key: 'requests_unserved', label: 'Unserved requests', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: false },
+  { key: 'avg_wait_min', label: 'Avg wait (min)', format: (v: number) => v.toFixed(2), higherBetter: false },
+  { key: 'empty_km_pickup', label: 'Empty km: pickup', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: false },
+  { key: 'empty_km_reposition', label: 'Empty km: repositioning', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: false },
+  { key: 'empty_km_total', label: 'Empty km: total', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: false },
+  { key: 'moves_made', label: 'Repositioning moves made', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: null },
+  { key: 'moves_recommended', label: 'Moves recommended', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: null },
+  { key: 'redundant_moves', label: 'Redundant moves', format: (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 }), higherBetter: false },
+  { key: 'idle_in_hot_zones_avg', label: 'Idle in hot zones (avg)', format: (v: number) => v.toFixed(2), higherBetter: false },
+  { key: 'relocation_cost_est', label: 'Est. relocation cost (₹)', format: (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`, higherBetter: false },
+  { key: 'empty_cost_est', label: 'Est. total empty cost (₹)', format: (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`, higherBetter: false },
+  { key: 'served_per_empty_km', label: 'Served per empty km', format: (v: number) => v.toFixed(3), higherBetter: true },
 ];
 
 export default function StrategyComparison({ result, loading }: StrategyComparisonProps) {
-  const [activeTab, setActiveTab] = useState('charts');
+  const [activeTab, setActiveTab] = useState<'tradeoffs' | 'ledger'>('tradeoffs');
 
-  if (loading) {
+  if (loading && !result) {
     return (
-      <div className="flex items-center justify-center py-24">
-        <Spinner size={28} />
-        <span className="ml-3 text-text-secondary text-sm">Running simulation…</span>
+      <div className="py-24 flex items-center gap-3 text-[#D69A36]">
+        <Spinner size={20} />
+        <span className="font-mono text-[13px]">Computing strategy comparison</span>
       </div>
     );
   }
 
   if (!result) {
-    return <EmptyState message="No simulation data" sub="Run a simulation to compare strategies." />;
+    return (
+      <EmptyState
+        message="No comparison data available"
+        sub="Run a simulation to compare B0, B1, B2, and RideBalance (P) under matched conditions."
+      />
+    );
   }
 
   const strategies = Object.keys(result.strategies);
@@ -57,7 +52,7 @@ export default function StrategyComparison({ result, loading }: StrategyComparis
 
   const getVal = (s: string, metric: string): number | null => {
     if (isBatch && result.summary) {
-      const row = result.summary.find(r => r.strategy === s && r.metric === metric);
+      const row = result.summary.find((r) => r.strategy === s && r.metric === metric);
       if (row) return row.mean;
     }
     return (result.strategies[s]?.metrics[metric] as number) ?? null;
@@ -78,131 +73,179 @@ export default function StrategyComparison({ result, loading }: StrategyComparis
     return best;
   };
 
+  const baselines = strategies.filter((s) => s !== 'P');
+  const pSr = getVal('P', 'service_rate');
+  const pWait = getVal('P', 'avg_wait_min');
+  const pKm = getVal('P', 'empty_km_total');
+  const pCost = getVal('P', 'relocation_cost_est');
+
   return (
-    <div className="flex flex-col gap-6">
-      <SectionHeading sub={isBatch
-        ? `Mean results across ${result.n_runs} repeated runs with matched seeds.`
-        : 'Single matched run — all strategies ran on the same demand realization.'}>
-        Strategy Comparison
-      </SectionHeading>
-      <Note>
-        {isBatch
-          ? 'Batch mode: values shown are means. Confidence intervals are available on the Statistics page.'
-          : 'Single run: differences may vary across seeds. Re-run with n_runs ≥ 10 for statistical reliability.'}
-      </Note>
+    <div className="rb-enter flex flex-col gap-10">
+      <PageHeader
+        title="Comparison"
+        summary="Evaluate service fulfillment, waiting time, empty travel distance, and assumed repositioning cost across all four strategies on identical demand draws."
+        meta={isBatch ? `${result.n_runs}-run mean` : `Single run · seed ${result.seed}`}
+      />
 
       <Tabs
         tabs={[
-          { id: 'charts', label: 'Analytical Charts' },
-          { id: 'table', label: 'Comparison Table' },
+          { id: 'tradeoffs', label: 'Trade-off visuals' },
+          { id: 'ledger', label: 'Full data ledger' },
         ]}
         active={activeTab}
-        onChange={setActiveTab}
+        onChange={(id) => setActiveTab(id as 'tradeoffs' | 'ledger')}
       />
 
-      {activeTab === 'charts' && (
-        <div className="flex flex-col gap-6">
-          {/* Chart 3: Service Rate & Average Wait Across Strategies */}
-          <ServiceWaitComparison result={result} />
+      {activeTab === 'tradeoffs' && (
+        <div className="flex flex-col gap-12">
+          {/* Asymmetric Trade-off Hero */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+            <div className="lg:col-span-8 min-w-0">
+              <ServiceWaitComparison result={result} />
+            </div>
 
-          {/* Chart 4: Empty Travel Distance & Repositioning Cost */}
-          <EmptyTravelCostChart result={result} />
+            <aside className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-[var(--rb-line)] pt-6 lg:pt-0 lg:pl-8 flex flex-col gap-5">
+              <div className="pb-3 border-b border-[var(--rb-line)]">
+                <h3 className="text-[15px] font-medium text-[#EAE5D9]">
+                  RideBalance (P) differentials
+                </h3>
+                <p className="text-[12px] text-[#8C8678] mt-1">
+                  Positive service-rate delta favors P; negative wait/km/cost delta favors P.
+                </p>
+              </div>
 
-          {/* Individual Metric Cards */}
-          <div>
-            <SectionHeading sub="Focused comparison for each primary outcome metric">
-              Individual Metric Breakdowns
-            </SectionHeading>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {CHART_METRICS.map(cm => {
-                const chartData = strategies.map(s => ({
-                  strategy: s,
-                  label: s,
-                  value: (() => {
-                    const v = getVal(s, cm.key);
-                    return v !== null ? cm.scale(v) : null;
-                  })(),
-                })).filter(d => d.value !== null);
+              <div className="flex flex-col gap-5">
+                {baselines.map((b) => {
+                  const bSr = getVal(b, 'service_rate');
+                  const bWait = getVal(b, 'avg_wait_min');
+                  const bKm = getVal(b, 'empty_km_total');
+                  const bCost = getVal(b, 'relocation_cost_est');
 
-                return (
-                  <div key={cm.key} className="card p-4">
-                    <SectionHeading>{cm.label}</SectionHeading>
-                    <ResponsiveContainer width="100%" height={220}>
-                      <BarChart data={chartData} margin={{ top: 8, right: 16, left: 16, bottom: 8 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#2a3347" />
-                        <XAxis dataKey="label" tick={{ fill: '#8892a4', fontSize: 11 }} />
-                        <YAxis tick={{ fill: '#8892a4', fontSize: 11 }} tickFormatter={cm.tickFmt} />
-                        <Tooltip
-                          contentStyle={{ backgroundColor: '#161b25', border: '1px solid #2a3347', borderRadius: 6 }}
-                          formatter={(v: any, _name: any) => [cm.tickFmt(Number(v ?? 0)), cm.label]}
-                          labelFormatter={(label) => STRATEGY_LABELS[label as string] ?? label}
-                        />
-                        <Bar dataKey="value" radius={[3, 3, 0, 0]}>
-                          {chartData.map(d => (
-                            <Cell
-                              key={d.strategy}
-                              fill={STRATEGY_COLORS[d.strategy] ?? '#64748b'}
-                            />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                    <div className="flex flex-wrap gap-3 justify-center mt-1">
-                      {chartData.map(d => (
-                        <div key={d.strategy} className="flex items-center gap-1.5 text-xs text-text-secondary">
-                          <div className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: STRATEGY_COLORS[d.strategy] ?? '#64748b' }} />
-                          {STRATEGY_LABELS[d.strategy] ?? d.strategy}:{' '}
-                          <span className="font-mono text-text-primary">{cm.tickFmt(d.value!)}</span>
-                        </div>
-                      ))}
+                  const dSr = pSr !== null && bSr !== null ? (pSr - bSr) * 100 : null;
+                  const dWait = pWait !== null && bWait !== null ? pWait - bWait : null;
+                  const dKm = pKm !== null && bKm !== null ? pKm - bKm : null;
+                  const dCost = pCost !== null && bCost !== null ? pCost - bCost : null;
+
+                  return (
+                    <div key={b} className="pb-4 border-b border-[var(--rb-line)] last:border-b-0">
+                      <div className="mb-2.5">
+                        <StrategyMark code={b} label={`vs ${STRATEGY_SHORT[b] ?? b}`} />
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 font-mono text-[12px]">
+                        <span className="text-[#8C8678]">Service</span>
+                        <span
+                          className={`text-right ${
+                            dSr === null ? 'text-[#8C8678]' : dSr > 0 ? 'text-[#7FA682]' : dSr < 0 ? 'text-[#D97B68]' : 'text-[#EAE5D9]'
+                          }`}
+                        >
+                          {dSr === null ? '—' : `${dSr >= 0 ? '+' : ''}${dSr.toFixed(2)} pp`}
+                        </span>
+
+                        <span className="text-[#8C8678]">Avg wait</span>
+                        <span
+                          className={`text-right ${
+                            dWait === null ? 'text-[#8C8678]' : dWait < 0 ? 'text-[#7FA682]' : dWait > 0 ? 'text-[#D97B68]' : 'text-[#EAE5D9]'
+                          }`}
+                        >
+                          {dWait === null ? '—' : `${dWait >= 0 ? '+' : ''}${dWait.toFixed(2)} min`}
+                        </span>
+
+                        <span className="text-[#8C8678]">Empty km</span>
+                        <span className="text-right text-[#B3AC9E]">
+                          {dKm === null ? '—' : `${dKm >= 0 ? '+' : ''}${dKm.toFixed(0)} km`}
+                        </span>
+
+                        <span className="text-[#8C8678]">Reloc. cost</span>
+                        <span className="text-right text-[#B3AC9E]">
+                          {dCost === null ? '—' : `${dCost >= 0 ? '+' : ''}₹${dCost.toFixed(0)}`}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            </aside>
+          </div>
+
+          {/* Empty Distance & Cost Breakdown */}
+          <div className="pt-8 border-t border-[var(--rb-line)]">
+            <EmptyTravelCostChart result={result} />
+          </div>
+
+          {/* Strategy Logic Key (compact horizontal strip) */}
+          <div className="pt-8 border-t border-[var(--rb-line)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 text-[13px]">
+            <div>
+              <StrategyMark code="B0" label="Stay put" />
+              <p className="text-[#8C8678] mt-1.5 leading-snug">No repositioning. Zero relocation cost reference.</p>
+            </div>
+            <div>
+              <StrategyMark code="B1" label="Demand-only" />
+              <p className="text-[#8C8678] mt-1.5 leading-snug">Matches forecast shares; ignores cost and uncertainty.</p>
+            </div>
+            <div>
+              <StrategyMark code="B2" label="Cost-aware" />
+              <p className="text-[#8C8678] mt-1.5 leading-snug">Point-forecast net value minus km cost; no en-route supply.</p>
+            </div>
+            <div>
+              <StrategyMark code="P" label="RideBalance" />
+              <p className="text-[#8C8678] mt-1.5 leading-snug">En-route arrival probabilities, Poisson uncertainty, idle penalty.</p>
             </div>
           </div>
         </div>
       )}
 
-      {activeTab === 'table' && (
-        <div className="card p-4">
+      {activeTab === 'ledger' && (
+        <div>
+          <SectionHeading
+            sub={`Values reflect ${isBatch ? `means over ${result.n_runs} runs` : `single run (seed ${result.seed})`}. Dot marks best value in each row.`}
+          >
+            Complete 14-Metric Strategy Ledger
+          </SectionHeading>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-[13px]">
               <thead>
-                <tr className="border-b border-border">
-                  <th className="text-left py-2 px-3 label">Metric</th>
-                  <th className="text-left py-2 px-3 label text-xs text-text-muted">Type</th>
-                  {strategies.map(s => (
+                <tr className="border-b border-[var(--rb-line-strong)]">
+                  <th className="text-left py-3 pr-4 font-medium text-[#B3AC9E]">Metric</th>
+                  <th className="text-left py-3 px-3 font-mono text-[11px] font-normal text-[#8C8678]">Direction</th>
+                  {strategies.map((s) => (
                     <th
                       key={s}
-                      className="text-right py-2 px-3 label"
-                      style={{ color: STRATEGY_COLORS[s] ?? '#8892a4' }}
+                      className="text-right py-3 px-3 font-mono font-medium"
+                      style={{ color: STRATEGY_COLORS[s] ?? '#EAE5D9' }}
                     >
                       {s}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody>
-                {TABLE_METRICS.map(tm => {
-                  const best = findBest(tm.key, tm.higherBetter as boolean | null);
+              <tbody className="divide-y divide-[var(--rb-line)]">
+                {TABLE_METRICS.map((tm) => {
+                  const best = findBest(tm.key, tm.higherBetter);
                   return (
-                    <tr key={tm.key} className="border-b border-border/50 hover:bg-surface-200/30">
-                      <td className="py-2 px-3 text-text-secondary">{tm.label}</td>
-                      <td className="py-2 px-3 text-text-muted text-xs">
-                        {isBatch ? 'mean' : 'single run'}
+                    <tr key={tm.key} className="hover:bg-[#1E1D1A]/70 transition-colors">
+                      <td className="py-3 pr-4 text-[#EAE5D9]">{tm.label}</td>
+                      <td className="py-3 px-3 font-mono text-[11px] text-[#8C8678] whitespace-nowrap">
+                        {tm.higherBetter === true ? 'higher' : tm.higherBetter === false ? 'lower' : 'count'}
                       </td>
-                      {strategies.map(s => {
+                      {strategies.map((s) => {
                         const v = getVal(s, tm.key);
-                        const isBestForMetric = best === s;
+                        const isBest = best === s;
                         return (
                           <td
                             key={s}
-                            className={`py-2 px-3 text-right font-mono text-xs ${isBestForMetric ? 'font-semibold' : ''}`}
-                            style={isBestForMetric ? { color: STRATEGY_COLORS[s] ?? '#10b981' } : { color: '#e8ecf4' }}
+                            className={`py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap ${
+                              isBest ? 'text-[#EAE5D9] font-medium' : 'text-[#B3AC9E]'
+                            }`}
                           >
-                            {v === null ? '—' : tm.format(v)}
-                            {isBestForMetric && ' ✓'}
+                            <span className="inline-flex items-center justify-end gap-1.5">
+                              {isBest && (
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full"
+                                  style={{ backgroundColor: STRATEGY_COLORS[s] ?? '#D69A36' }}
+                                />
+                              )}
+                              <span>{v === null ? '—' : tm.format(v)}</span>
+                            </span>
                           </td>
                         );
                       })}
@@ -212,8 +255,8 @@ export default function StrategyComparison({ result, loading }: StrategyComparis
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-text-muted mt-3">
-            ✓ marks the best (or tied) value for each metric. Higher service rate / served_per_empty_km and lower wait / empty km / cost are better.
+          <p className="text-[12px] text-[#8C8678] mt-4">
+            Cost rows (₹) use the assumed model weights (₹150 served value, ₹8 per empty km). Not commercial fares.
           </p>
         </div>
       )}

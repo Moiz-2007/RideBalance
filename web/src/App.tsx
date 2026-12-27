@@ -1,532 +1,345 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Activity,
-  Layers,
-  BarChart2,
-  TrendingUp,
-  FlaskConical,
-  Award,
-  BookOpen,
-  Play,
-  RotateCcw,
-  Settings,
-  AlertCircle,
-  CheckCircle2,
-  Sliders,
-  ChevronDown,
-  X,
-} from 'lucide-react';
+import { ArrowUpRight, Menu, X } from 'lucide-react';
 import { api } from './api';
 import type { SimRequest, SimulationResult } from './types';
 import Overview from './pages/Overview';
 import CityZonesPage from './pages/CityZones';
+import SimulationPage from './pages/Simulation';
 import StrategyComparison from './pages/StrategyComparison';
 import StatisticsPage from './pages/Statistics';
-import ScenarioLab from './pages/ScenarioLab';
 import ResultsPage from './pages/Results';
-import Methodology from './pages/Methodology';
-import { Spinner } from './components/ui';
+import { ErrorBox, Spinner } from './components/ui';
 
 type NavPage =
   | 'overview'
   | 'city'
-  | 'strategy'
+  | 'simulation'
+  | 'comparison'
   | 'statistics'
-  | 'scenario'
-  | 'results'
-  | 'methodology';
+  | 'results';
 
-const NAV_ITEMS: { id: NavPage; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
-  { id: 'overview', label: 'Overview', icon: Activity },
-  { id: 'city', label: 'City & Zones', icon: Layers },
-  { id: 'strategy', label: 'Strategy Comparison', icon: BarChart2 },
-  { id: 'statistics', label: 'Statistics', icon: TrendingUp },
-  { id: 'scenario', label: 'Scenario Lab', icon: FlaskConical },
-  { id: 'results', label: 'Results & Interpretation', icon: Award },
-  { id: 'methodology', label: 'Method & Assumptions', icon: BookOpen },
+interface NavGroup {
+  group: string;
+  items: { id: NavPage; label: string }[];
+}
+
+// 3 logical groups preserving all 6 core functional views
+const NAV_GROUPS: NavGroup[] = [
+  {
+    group: 'Observe',
+    items: [
+      { id: 'overview', label: 'Overview' },
+      { id: 'city', label: 'City & Demand' },
+    ],
+  },
+  {
+    group: 'Experiment',
+    items: [
+      { id: 'simulation', label: 'Simulation' },
+      { id: 'comparison', label: 'Comparison' },
+    ],
+  },
+  {
+    group: 'Evidence',
+    items: [
+      { id: 'statistics', label: 'Statistics' },
+      { id: 'results', label: 'Results' },
+    ],
+  },
 ];
 
-const SCENARIO_OPTIONS = [
-  { id: 'none', label: 'No scenario (standard base demand)' },
-  { id: 'school', label: 'School / college dismissal' },
-  { id: 'office', label: 'Office commute peaks' },
-  { id: 'event', label: 'Sports, concerts & festivals' },
-  { id: 'rain', label: 'Weather change (rain)' },
-  { id: 'transit', label: 'Public-transport disruption' },
-  { id: 'all', label: 'All 5 scenarios combined' },
-];
+const SCENARIO_SHORT_LABELS: Record<string, string> = {
+  school: 'School dismissal',
+  office: 'Office commute',
+  event: 'Stadium event',
+  rain: 'Rain',
+  transit: 'Transit disruption',
+};
 
 export default function App() {
   const [activePage, setActivePage] = useState<NavPage>('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showConfig, setShowConfig] = useState(false);
 
-  // Simulation parameters (defaulting to 16 zones from backend configuration)
+  // Simulation configuration state (source of truth shared with Simulation view)
   const [nZones, setNZones] = useState(16);
   const [nDrivers, setNDrivers] = useState(60);
   const [durationMin, setDurationMin] = useState(120);
   const [decisionInterval, setDecisionInterval] = useState(15);
   const [demandIntensity, setDemandIntensity] = useState(0.5);
   const [seed, setSeed] = useState(42);
-  const [selectedScenario, setSelectedScenario] = useState('none');
-  const [scenarioSeverity, setScenarioSeverity] = useState(1.0);
+  const [activeScenarios, setActiveScenarios] = useState<Record<string, number>>({});
+  const [combineMode, setCombineMode] = useState<'multiplicative' | 'additive'>('multiplicative');
   const [nRuns, setNRuns] = useState(1);
 
-  // Execute simulation
-  const runSimulation = async (customParams?: Partial<SimRequest>) => {
+  const runSimulation = async (overrides?: Partial<SimRequest>) => {
     setLoading(true);
     setError(null);
 
-    let scenariosList: { name: string; severity: number }[] = [];
-    if (selectedScenario === 'all') {
-      scenariosList = [
-        { name: 'school', severity: scenarioSeverity },
-        { name: 'office', severity: scenarioSeverity },
-        { name: 'event', severity: scenarioSeverity },
-        { name: 'rain', severity: scenarioSeverity },
-        { name: 'transit', severity: scenarioSeverity },
-      ];
-    } else if (selectedScenario !== 'none') {
-      scenariosList = [{ name: selectedScenario, severity: scenarioSeverity }];
-    }
+    const scenariosPayload = Object.entries(activeScenarios).map(([name, severity]) => ({
+      name,
+      severity,
+    }));
 
     const payload: SimRequest = {
-      n_zones: customParams?.n_zones ?? nZones,
-      n_drivers: customParams?.n_drivers ?? nDrivers,
-      duration_min: customParams?.duration_min ?? durationMin,
-      decision_interval: customParams?.decision_interval ?? decisionInterval,
-      demand_intensity: customParams?.demand_intensity ?? demandIntensity,
-      seed: customParams?.seed ?? seed,
-      scenarios: scenariosList,
-      combine_mode: 'multiplicative',
+      n_zones: overrides?.n_zones ?? nZones,
+      n_drivers: overrides?.n_drivers ?? nDrivers,
+      duration_min: overrides?.duration_min ?? durationMin,
+      decision_interval: overrides?.decision_interval ?? decisionInterval,
+      demand_intensity: overrides?.demand_intensity ?? demandIntensity,
+      seed: overrides?.seed ?? seed,
+      scenarios: overrides?.scenarios ?? scenariosPayload,
+      combine_mode: overrides?.combine_mode ?? combineMode,
       strategies: ['B0', 'B1', 'B2', 'P'],
-      n_runs: customParams?.n_runs ?? nRuns,
-      ...customParams,
+      n_runs: overrides?.n_runs ?? nRuns,
     };
 
     try {
       const res = await api.simulate(payload);
       setResult(res);
     } catch (err) {
-      console.error('Simulation execution error:', err);
       setError(err instanceof Error ? err.message : 'Simulation failed to run.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Inspect backend defaults on load and run initial simulation
   useEffect(() => {
-    api.getDefaults()
+    api
+      .getDefaults()
       .then((cfg) => {
-        if (cfg?.defaults?.n_zones) {
-          const defaultZones = Number(cfg.defaults.n_zones);
-          setNZones(defaultZones);
-          runSimulation({ n_zones: defaultZones });
-        } else {
-          runSimulation();
-        }
+        const defaultZones = cfg?.defaults?.n_zones ? Number(cfg.defaults.n_zones) : 16;
+        setNZones(defaultZones);
+        runSimulation({ n_zones: defaultZones });
       })
       .catch(() => {
         runSimulation();
       });
   }, []);
 
-  const gridCols = Math.ceil(Math.sqrt(nZones));
-  const gridRows = Math.ceil(nZones / gridCols);
+  const activeScenarioKeys = Object.keys(activeScenarios);
+  const scenarioLabel =
+    activeScenarioKeys.length === 0
+      ? 'base demand'
+      : activeScenarioKeys.length === 5
+        ? 'all 5 scenarios combined'
+        : activeScenarioKeys.map((k) => SCENARIO_SHORT_LABELS[k] ?? k).join(' + ');
+
+  const navigate = (page: string) => {
+    setActivePage(page as NavPage);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleRunBatch = (runs: number) => {
+    setNRuns(runs);
+    runSimulation({ n_runs: runs });
+  };
 
   return (
-    <div className="flex h-screen w-full bg-surface text-text-primary overflow-hidden font-sans">
-      {/* ── Left Sidebar Navigation ── */}
-      <aside className="w-64 border-r border-border bg-surface-100 flex flex-col shrink-0 select-none">
-        {/* Brand */}
-        <div className="p-5 border-b border-border flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-accent">
-              <Activity size={18} />
-            </div>
-            <div>
-              <div className="font-bold tracking-tight text-text-primary text-base leading-none">
-                RideBalance
-              </div>
-              <div className="text-[11px] text-text-muted mt-1 font-mono tracking-tight">
-                Decision-Support v1.0
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Nav Links */}
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activePage === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActivePage(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
-                  isActive
-                    ? 'bg-emerald-950/40 text-accent border-l-2 border-accent'
-                    : 'text-text-secondary hover:text-text-primary hover:bg-surface-200'
-                }`}
-              >
-                <Icon size={16} className={isActive ? 'text-accent' : 'text-text-muted'} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Sidebar Footer info */}
-        <div className="p-4 border-t border-border bg-surface/50 text-[11px] text-text-muted space-y-1">
-          <div className="flex items-center justify-between">
-            <span>Synthetic City</span>
-            <span className="font-mono text-text-secondary">
-              {result
-                ? `${result.city.rows}×${result.city.cols} (${result.city.n_zones} zones)`
-                : `${gridRows}×${gridCols} (${nZones} zones)`}
+    <div className="min-h-screen flex flex-col bg-[#171715] text-[#EAE5D9]">
+      {/* ── Top Editorial Navigation Bar (3 Logical Groups) ── */}
+      <header className="sticky top-0 z-50 h-16 bg-[#171715]/95 backdrop-blur-md border-b border-[var(--rb-line)]">
+        <div className="max-w-[1420px] h-full mx-auto px-5 md:px-10 flex items-center justify-between gap-6">
+          {/* Brand Lockup */}
+          <button
+            type="button"
+            onClick={() => navigate('overview')}
+            className="flex items-center gap-3 shrink-0 cursor-pointer group"
+          >
+            <span className="w-7 h-7 bg-[#EAE5D9] text-[#171715] font-mono text-[12px] font-semibold tracking-tight grid place-items-center transition-colors group-hover:bg-[#D69A36]">
+              RB
             </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span>Engine</span>
-            <span className="font-mono text-accent">Python / FastAPI</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span>Fallback App</span>
-            <span className="font-mono text-text-secondary">Streamlit intact</span>
-          </div>
-        </div>
-      </aside>
-
-      {/* ── Main Content Area ── */}
-      <div className="flex-1 flex flex-col h-screen min-w-0 overflow-hidden">
-        {/* Top Header */}
-        <header className="h-16 border-b border-border bg-surface-100 px-6 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-4">
-            <span className="font-semibold text-text-primary text-sm">
-              {NAV_ITEMS.find((n) => n.id === activePage)?.label}
+            <span className="text-[15px] font-medium tracking-[-0.01em] text-[#EAE5D9]">
+              RideBalance
             </span>
+          </button>
 
-            {/* Status indicator */}
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-surface-200 border border-border text-xs">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  loading ? 'bg-amber-400 animate-pulse' : result ? 'bg-emerald-400' : 'bg-slate-400'
-                }`}
-              />
-              <span className="text-text-secondary text-[11px]">
-                {loading ? 'Running simulation…' : result ? 'Ready / Synced' : 'Awaiting Run'}
-              </span>
-            </div>
+          {/* Desktop Grouped Navigation */}
+          <nav className="hidden lg:flex items-center gap-7 min-w-0" aria-label="Primary">
+            {NAV_GROUPS.map((grp, gi) => (
+              <div key={grp.group} className="flex items-center gap-5">
+                {gi > 0 && <span className="w-px h-4 bg-[var(--rb-line-strong)]" aria-hidden="true" />}
+                <div className="flex items-center gap-4">
+                  {grp.items.map((item) => {
+                    const isActive = activePage === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => navigate(item.id)}
+                        className={`relative h-16 inline-flex items-center text-[13px] transition-colors cursor-pointer whitespace-nowrap ${
+                          isActive ? 'text-[#EAE5D9] font-medium' : 'text-[#8C8678] hover:text-[#EAE5D9]'
+                        }`}
+                      >
+                        {item.label}
+                        {isActive && (
+                          <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#D69A36]" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </nav>
 
-            {/* Active scenario pill */}
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-200 text-xs text-text-secondary border border-border">
-              <span className="text-text-muted text-[11px]">Scenario:</span>
-              <span className="font-medium text-text-primary">
-                {SCENARIO_OPTIONS.find((s) => s.id === selectedScenario)?.label.split('(')[0] || 'Base'}
-              </span>
-            </div>
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex items-center gap-3">
+          {/* Primary Action + Mobile Toggle */}
+          <div className="flex items-center gap-3 shrink-0">
             <button
-              onClick={() => setShowConfig(true)}
-              className="btn-secondary text-xs py-1.5 px-3 cursor-pointer"
-              title="Simulation parameters"
-            >
-              <Settings size={14} />
-              <span>Config</span>
-            </button>
-
-            <button
+              type="button"
               onClick={() => runSimulation()}
               disabled={loading}
-              className="btn-primary text-xs py-1.5 px-4 font-semibold shadow-sm cursor-pointer"
+              className="btn-primary py-2 px-4 text-[11px]"
             >
               {loading ? (
                 <>
-                  <Spinner size={14} />
-                  <span>Computing…</span>
+                  <Spinner size={13} />
+                  <span>Running</span>
                 </>
               ) : (
                 <>
-                  <Play size={14} fill="currentColor" />
                   <span>Run Simulation</span>
+                  <ArrowUpRight size={13} />
                 </>
               )}
             </button>
-          </div>
-        </header>
 
-        {/* Global Error Banner if any */}
-        {error && (
-          <div className="bg-red-950/60 border-b border-red-800/60 px-6 py-2.5 text-xs text-red-300 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <AlertCircle size={14} />
-              <span>{error}</span>
-            </div>
-            <button onClick={() => setError(null)} className="text-red-400 hover:text-white cursor-pointer">
-              <X size={14} />
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="lg:hidden w-9 h-9 grid place-items-center border border-[var(--rb-line-strong)] text-[#EAE5D9] cursor-pointer"
+              aria-label="Toggle menu"
+            >
+              {mobileMenuOpen ? <X size={16} /> : <Menu size={16} />}
             </button>
           </div>
-        )}
+        </div>
 
-        {/* Body content scroll area */}
-        <main className="flex-1 overflow-y-auto p-6 bg-surface">
-          <div className="max-w-7xl mx-auto pb-12">
-            {activePage === 'overview' && (
-              <Overview
-                result={result}
-                loading={loading}
-                onNavigate={(page) => setActivePage(page as NavPage)}
-              />
-            )}
-
-            {activePage === 'city' && (
-              <CityZonesPage result={result} loading={loading} />
-            )}
-
-            {activePage === 'strategy' && (
-              <StrategyComparison result={result} loading={loading} />
-            )}
-
-            {activePage === 'statistics' && (
-              <StatisticsPage result={result} loading={loading} />
-            )}
-
-            {activePage === 'scenario' && (
-              <ScenarioLab
-                nZones={nZones}
-                nDrivers={nDrivers}
-                durationMin={durationMin}
-                seed={seed}
-              />
-            )}
-
-            {activePage === 'results' && (
-              <ResultsPage result={result} loading={loading} />
-            )}
-
-            {activePage === 'methodology' && <Methodology />}
+        {/* Mobile Menu Sheet */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden border-b border-[var(--rb-line-strong)] bg-[#141412] px-5 py-5 space-y-5">
+            {NAV_GROUPS.map((grp) => (
+              <div key={grp.group}>
+                <div className="font-mono text-[11px] text-[#8C8678] mb-2">{grp.group}</div>
+                <div className="flex flex-col border-t border-[var(--rb-line)] divide-y divide-[var(--rb-line)]">
+                  {grp.items.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => navigate(item.id)}
+                      className={`text-left py-2.5 text-[14px] cursor-pointer ${
+                        activePage === item.id ? 'text-[#D69A36] font-medium' : 'text-[#EAE5D9]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
-        </main>
-      </div>
+        )}
+      </header>
 
-      {/* ── Slide-Over Config Drawer ── */}
-      {showConfig && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs transition-opacity">
-          <div className="w-96 bg-surface-100 border-l border-border h-full flex flex-col shadow-2xl animate-in slide-in-from-right duration-200">
-            <div className="p-4 border-b border-border flex items-center justify-between">
-              <div className="flex items-center gap-2 font-semibold text-sm text-text-primary">
-                <Sliders size={16} className="text-accent" />
-                <span>Simulation Parameters</span>
-              </div>
-              <button
-                onClick={() => setShowConfig(false)}
-                className="text-text-muted hover:text-text-primary p-1 rounded cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+      {/* Error Bar */}
+      {error && (
+        <div className="max-w-[1420px] w-full mx-auto px-5 md:px-10 pt-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex-1">
+              <ErrorBox message={error} />
             </div>
-
-            <div className="flex-1 p-5 overflow-y-auto space-y-5 text-xs">
-              {/* Fleet & Grid */}
-              <div className="space-y-3">
-                <span className="label block">Fleet &amp; City Grid</span>
-                <div>
-                  <div className="flex justify-between mb-1">
-                    <span className="text-text-secondary">Number of zones</span>
-                    <span className="font-mono text-text-primary font-semibold">
-                      {nZones} zones ({gridRows}×{gridCols} grid)
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="4"
-                    max="36"
-                    step="1"
-                    value={nZones}
-                    onChange={(e) => setNZones(Number(e.target.value))}
-                    className="w-full accent-accent h-1.5 rounded cursor-pointer"
-                  />
-                  <div className="flex justify-between text-[10px] text-text-muted mt-1">
-                    <button
-                      type="button"
-                      onClick={() => setNZones(9)}
-                      className={`cursor-pointer hover:underline ${nZones === 9 ? 'text-accent font-bold' : ''}`}
-                    >
-                      9 (3×3)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNZones(16)}
-                      className={`cursor-pointer hover:underline ${nZones === 16 ? 'text-accent font-bold' : ''}`}
-                    >
-                      16 (4×4 Standard)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNZones(25)}
-                      className={`cursor-pointer hover:underline ${nZones === 25 ? 'text-accent font-bold' : ''}`}
-                    >
-                      25 (5×5)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNZones(36)}
-                      className={`cursor-pointer hover:underline ${nZones === 36 ? 'text-accent font-bold' : ''}`}
-                    >
-                      36 (6×6)
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between mb-1">
-                    <span className="text-text-secondary">Number of drivers</span>
-                    <span className="font-mono text-text-primary">{nDrivers}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="15"
-                    max="150"
-                    step="5"
-                    value={nDrivers}
-                    onChange={(e) => setNDrivers(Number(e.target.value))}
-                    className="w-full accent-accent h-1.5 rounded cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between mb-1">
-                    <span className="text-text-secondary">Simulation duration (min)</span>
-                    <span className="font-mono text-text-primary">{durationMin} min (2h)</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="60"
-                    max="240"
-                    step="30"
-                    value={durationMin}
-                    onChange={(e) => setDurationMin(Number(e.target.value))}
-                    className="w-full accent-accent h-1.5 rounded cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              {/* Demand & Scenario */}
-              <div className="space-y-3 pt-3 border-t border-border">
-                <span className="label block">Demand &amp; Scenario</span>
-
-                <div>
-                  <label className="text-text-secondary block mb-1">Active Scenario</label>
-                  <select
-                    value={selectedScenario}
-                    onChange={(e) => setSelectedScenario(e.target.value)}
-                    className="w-full bg-surface-200 border border-border rounded px-3 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent"
-                  >
-                    {SCENARIO_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {selectedScenario !== 'none' && (
-                  <div>
-                    <div className="flex justify-between mb-1">
-                      <span className="text-text-secondary">Scenario severity</span>
-                      <span className="font-mono text-text-primary">{scenarioSeverity.toFixed(1)}×</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0.5"
-                      max="3.0"
-                      step="0.5"
-                      value={scenarioSeverity}
-                      onChange={(e) => setScenarioSeverity(Number(e.target.value))}
-                      className="w-full accent-accent h-1.5 rounded cursor-pointer"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <div className="flex justify-between mb-1">
-                    <span className="text-text-secondary">Demand intensity (req/min/zone)</span>
-                    <span className="font-mono text-text-primary">{demandIntensity.toFixed(2)}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.2"
-                    max="1.5"
-                    step="0.1"
-                    value={demandIntensity}
-                    onChange={(e) => setDemandIntensity(Number(e.target.value))}
-                    className="w-full accent-accent h-1.5 rounded cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              {/* Statistical & Seed */}
-              <div className="space-y-3 pt-3 border-t border-border">
-                <span className="label block">Batch &amp; Randomness</span>
-
-                <div>
-                  <div className="flex justify-between mb-1">
-                    <span className="text-text-secondary">Repeated runs (n_runs)</span>
-                    <span className="font-mono text-text-primary">
-                      {nRuns === 1 ? '1 (Single run)' : `${nRuns} (Batch with 95% CIs)`}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="1"
-                    max="15"
-                    step="1"
-                    value={nRuns}
-                    onChange={(e) => setNRuns(Number(e.target.value))}
-                    className="w-full accent-accent h-1.5 rounded cursor-pointer"
-                  />
-                  <p className="text-[11px] text-text-muted mt-1">
-                    Set n_runs ≥ 5 to generate confidence intervals and paired tests in the Statistics tab.
-                  </p>
-                </div>
-
-                <div>
-                  <div className="flex justify-between mb-1">
-                    <span className="text-text-secondary">Random Seed</span>
-                    <span className="font-mono text-text-primary">{seed}</span>
-                  </div>
-                  <input
-                    type="number"
-                    value={seed}
-                    onChange={(e) => setSeed(Number(e.target.value))}
-                    className="w-full bg-surface-200 border border-border rounded px-3 py-1.5 text-xs text-text-primary font-mono focus:outline-none focus:border-accent"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 border-t border-border flex gap-3">
-              <button
-                onClick={() => {
-                  setShowConfig(false);
-                  runSimulation();
-                }}
-                disabled={loading}
-                className="btn-primary w-full justify-center text-xs cursor-pointer"
-              >
-                Apply &amp; Re-run
-              </button>
-            </div>
+            <button
+              onClick={() => setError(null)}
+              className="text-[#8C8678] hover:text-[#EAE5D9] p-1 cursor-pointer"
+              aria-label="Dismiss error"
+            >
+              <X size={15} />
+            </button>
           </div>
         </div>
       )}
+
+      {/* ── Main Content Stage ── */}
+      <main className="flex-1 w-full max-w-[1420px] mx-auto px-5 md:px-10 py-8 md:py-10">
+        {activePage === 'overview' && (
+          <Overview
+            result={result}
+            loading={loading}
+            onNavigate={navigate}
+            onRunSimulation={() => runSimulation()}
+            scenarioLabel={scenarioLabel}
+          />
+        )}
+
+        {activePage === 'city' && (
+          <CityZonesPage
+            result={result}
+            loading={loading}
+            decisionInterval={decisionInterval}
+          />
+        )}
+
+        {activePage === 'simulation' && (
+          <SimulationPage
+            config={{
+              nZones,
+              setNZones,
+              nDrivers,
+              setNDrivers,
+              durationMin,
+              setDurationMin,
+              decisionInterval,
+              setDecisionInterval,
+              demandIntensity,
+              setDemandIntensity,
+              seed,
+              setSeed,
+              activeScenarios,
+              setActiveScenarios,
+              combineMode,
+              setCombineMode,
+              nRuns,
+              setNRuns,
+            }}
+            result={result}
+            loading={loading}
+            onRun={() => runSimulation()}
+            onNavigate={navigate}
+          />
+        )}
+
+        {activePage === 'comparison' && (
+          <StrategyComparison result={result} loading={loading} />
+        )}
+
+        {activePage === 'statistics' && (
+          <StatisticsPage
+            result={result}
+            loading={loading}
+            onRunBatch={handleRunBatch}
+          />
+        )}
+
+        {activePage === 'results' && (
+          <ResultsPage result={result} loading={loading} />
+        )}
+      </main>
+
+      {/* ── Minimal Editorial Footer with Attribution ── */}
+      <footer className="border-t border-[var(--rb-line)] mt-8">
+        <div className="max-w-[1420px] mx-auto px-5 md:px-10 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12px] text-[#8C8678]">
+          <div>
+            <span className="text-[#B3AC9E]">RideBalance</span> · Risk-aware fleet repositioning simulator · Built by Abdul Moiz (VIT Vellore)
+          </div>
+          <div className="font-mono text-[11px]">
+            Synthetic simulation prototype · Not connected to live Ola/Uber data
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
